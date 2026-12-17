@@ -1,52 +1,97 @@
-# AI Cart V2
+# AI Cart V2 · Student edition
 
-AI Cart V2 is an educational Pygame project for evolutionary training of racing AI agents. Students write their own car "brain", train it on a map, save the parameters into an `.npz` file, and then compare agents in duels or benchmarks.
+Karel Šafr, PhD · [Česky](README.md) · [Student guide](STUDENT_GUIDE.en.md) · [Agent interface](AGENT_INTERFACE.en.md) · [Project structure](PROJECT_STRUCTURE.en.md)
 
-Author: Karel Šafr, PhD
+Teach your car to complete a lap. Try the [linear agent](students/agents/AIbrain_linear.py) first, then build your own from the [template](Brain_template/AIbrain_TeamName.py). Both start with random parameters. Training creates your first weights file. The game interface is in Czech.
 
-## Who this project is for
+## Installation
 
-- students who want to create their own agent
-- teachers who want to run training sessions, benchmarks, and team comparisons
-- anyone who wants to inspect a simple evolutionary racing engine in Python
+Extract the entire ZIP into a writable folder and open a terminal beside `main.py`. We recommend Python 3.12. On macOS and Linux, check the version with `python3 --version`. If you have multiple versions, you can use `python3.12` in the first command.
 
-## Quick start
-
-Run the project from the `AI_Cart_engine_V2/` root directory.
+**First run on macOS or Linux**
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install pygame numpy
+python -m pip install pygame numpy
 python main.py
 ```
 
-On Windows, use the virtual environment activation command for your terminal, for example `.venv\Scripts\activate`.
+**First run on Windows in PowerShell**
 
-## Where to find things
-
-- [STUDENT_GUIDE.en.md](STUDENT_GUIDE.en.md) - the main student guide: creating an agent, training, save/load, maps, duels, and benchmarks
-- [AGENT_INTERFACE.en.md](AGENT_INTERFACE.en.md) - the exact contract between the engine and a student agent
-- [PROJECT_STRUCTURE.en.md](PROJECT_STRUCTURE.en.md) - project map, runtime flow, and the boundary between engine code and student work
-- [students/README.en.md](students/README.en.md) - a short cheat sheet directly in the student workspace
-
-## Basic idea
-
-A student mainly submits two files:
-
-```text
-students/agents/AIbrain_<TeamName>.py
-students/saves/AIbrain_<TeamName>.npz
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pygame numpy
+.\.venv\Scripts\python.exe main.py
 ```
 
-Agents are loaded automatically from `students/agents/`. Trained parameters are saved into `students/saves/`. Custom maps belong in `students/maps/`, and benchmark results, training CSV logs, and plots go into `students/results/`.
+**For later sessions**, reopen a terminal in the folder containing `main.py`. Your environment and packages are already installed. Use the command for your system.
 
-The default agent is `AIbrain_linear`.
+| Task | macOS and Linux | Windows in PowerShell |
+|---|---|---|
+| Run the game | `.venv/bin/python main.py` | `.\.venv\Scripts\python.exe main.py` |
+| Add training plots | `.venv/bin/python -m pip install matplotlib` | `.\.venv\Scripts\python.exe -m pip install matplotlib` |
 
-## First orientation
+Plots are optional. The game and CSV logging work without Matplotlib. For a first check, select **Hraj** (Play) on `DefaultRace`. Use the up arrow to accelerate, **R** to restart after a crash and **Esc** to return to the menu.
 
-If you are a student and want to start working, open [STUDENT_GUIDE.en.md](STUDENT_GUIDE.en.md).
+**Copying and pasting** · Click a text or number field. Use **Ctrl+A** to select all, **Ctrl+C** to copy the selection and **Ctrl+V** to paste. On a Mac, use **⌘A**, **⌘C** and **⌘V**. [How to copy a model filename](STUDENT_GUIDE.en.md#copying-and-pasting-text)
 
-If you only need to know which methods an agent must provide, open [AGENT_INTERFACE.en.md](AGENT_INTERFACE.en.md).
+## First training run and weight check
 
-If you are modifying the engine or checking the project structure, open [PROJECT_STRUCTURE.en.md](PROJECT_STRUCTURE.en.md).
+1. Keep **Agent** set to `AIbrain_linear` and **Mapa** (map) to `DefaultRace`. Open **Trénuj** (Train).
+2. Enter `moje_vahy` in **Uložit jako** (Save as). Leave the other fields blank. Press **START** and wait for generation three to finish. The game automatically saves the winner of the final generation to `students/saves/moje_vahy.npz`. If that file already existed, use the actual new filename below.
+3. Press **Esc** and open **Benchmark**. Clear **Soupiska** (roster) completely, including `trida`. Enter `AIbrain_linear:moje_vahy.npz` in **Ručně** (manual). Select **KONTROLA** (check), then **START**. Your car may still crash after a short training run.
+
+A green car is moving or has stopped briefly. After one simulated second at rest it turns orange and can still move off. Red indicates a crash. Grey indicates leaving the map or crossing the gate the wrong way. After a valid lap the car continues through the green arrows into the next lap. Change [training speed](STUDENT_GUIDE.en.md#training-speed) during a run with **0.5×**, **1×**, **2×**, **4×** or **MAX**.
+
+Use **Mapa** to create a track and save it under a new name. In the main menu enter its name without `.csv` in the **Mapa** field. See the [student guide](STUDENT_GUIDE.en.md) for map editing instructions.
+
+## Building and submitting your agent
+
+Copy `Brain_template/AIbrain_TeamName.py` to `students/agents/MujMozek.py`. Replace every occurrence of `AIbrain_TeamName` in the copy with `MujMozek`. The filename stem must match the class name exactly, including case. Restart the game and enter the new name in **Agent**. The [agent interface](AGENT_INTERFACE.en.md) covers sensors, actions, scoring and storing your own parameters.
+
+[Submit one Python file and one matching NPZ together](STUDENT_GUIDE.en.md#how-to-submit-the-two-files). For example, team Novak submits `MujMozek.py` and `pokus_07.npz`. Choose any suitable NPZ filename. Test the exact pair in Benchmark with `MujMozek:pokus_07.npz` before submitting it. Another model with matching shapes may also pass the check.
+
+## Class race
+
+Place each team's two extracted files directly in [its own folder](students/submissions/README.md#english) under `students/submissions/`. **TŘÍDA** (class) starts empty.
+
+```text
+students/submissions/
+  Novak/
+    MujMozek.py
+    pokus_07.npz
+  Svoboda/
+    Auto.py
+    vitez.npz
+```
+
+- Select **Benchmark → TŘÍDA → KONTROLA → START** for a class race. Find your team's number before the start. All car numbers stay visible until the results appear, even for stopped cars. **PgUp / PgDn** and the scroll wheel change only the team list on the right. The CSV records each starting number as `benchmark_order` and finishing place as `rank`.
+- **Souboj** (Duel) compares two cars. Select a roster in Benchmark, return with **Esc** and use the arrows in Souboj to choose two teams. Press **LOAD MAP → START DUEL**. See [custom rosters and duels](students/README.en.md#custom-rosters-and-duels) for manual selection.
+
+## Rules and results
+
+On `DefaultRace` the cars start towards the left. **OKRUH** requires all 47 tiles in the correct order and direction, including the finish. Toggle to **POLÍČKO** for an exercise where just reaching a given tile is enough. Rows and columns start at zero. The default start is (8, 4) and finish (8, 5). A duel measures crossing the green line after visiting all tiles, so times can differ slightly.
+
+Cars share a starting position and heading, without blocking one another. The simulation uses steps of 1/45 s and accepts a finish exactly at the limit. Memory and learning within a run are allowed. Each new run starts from the submitted files. The seed initializes `random` and the standard `numpy.random` generator. Students can use other random sources. For multiple runs, announce the number of races and scoring method up front. Each run produces a separate CSV.
+
+| Status | Meaning |
+|---|---|
+| `FINISHED` | Valid finish. Equal times share a rank, for example 1, 1, 3. |
+| `CRASH` / `OUT` | Collision or leaving the map. |
+| `TIMEOUT` | Race time limit reached. |
+| `DNS` | Instructor confirmed that the team would not start. |
+| `ERROR` | Agent failure or response timeout. |
+| `STOP` | Manual interruption while the car was running. |
+
+The CSV in `students/results/` includes times, progress, team, run ID, race settings and available SHA-256 digests of the track and both files. Only finishers receive a `rank`. Distance is a diagnostic. When the filename exists, a numeric suffix protects the original. If writing fails, keep the application open, correct permissions or the name and press **ULOŽIT ZNOVU**. Unsaved results are lost on application exit.
+
+The `source` column identifies local agents with weights in `students/saves/` (`local`) and submissions from team folders (`submissions`).
+
+**Checking the results.** Each entry gets one row, including skipped teams. A valid finish has `status = FINISHED`, matching `checkpoints` and `checkpoints_required`, and a `finish_time_s` within the limit. Rank equals one plus the number of faster cars. Two first places are followed by third place. All other statuses have blank finish times and ranks. The distance in `distance_tiles` includes turns and backtracking. The checkpoint count is tracked separately. The `py_sha256` and `npz_sha256` hashes identify the contents of the checked files.
+
+### What the checks cover
+
+The check imports and constructs each agent, loads its NPZ and runs three test steps in a separate process. Each car gets a fresh process for the race. Preparation allows 15 seconds per process, with a one-second response deadline during a race. Exceptions and endless loops in one car do not terminate the other cars. Each `set_parameters` must validate its own values and shapes. The check cannot detect a controller that silently ignores its weights.
+
+**Classroom setup.** Student Python files contain executable code. Racing uses temporary copies, limits file operations in Python and separates processes. These measures cannot guarantee containment of malicious code. Use a dedicated, restricted environment without personal data for untrusted submissions. **Trénuj** imports the selected local training class directly into the game.

@@ -1,332 +1,85 @@
-# AGENT_INTERFACE.md
+# Jak připojit vlastní mozek do AI Cart
 
-Tento dokument popisuje stabilní rozhraní mezi enginem AI Cart V2 a studentským agentem.
+[English version](AGENT_INTERFACE.en.md) · [Studentský návod](STUDENT_GUIDE.md)
 
-Je to kontrakt: pokud agent splní pravidla níže, engine ho umí automaticky najít, spustit v tréninku, uložit, načíst, použít v duelu a použít v benchmarku.
+**Odevzdáváte dva soubory.** V souboru `.py` je váš algoritmus. V souboru `.npz` jsou parametry, se kterými má auto závodit. Můžete vytvořit vlastní pravidla řízení, neuronovou síť i kombinaci obou přístupů. Způsob mutace, tréninkové skóre a jména parametrů určujete sami.
 
-## Umístění a název
+## Jména a umístění
 
-Studentský agent patří do:
+V režimu **TŘÍDA** (`trida`) hra páruje soubory v `students/submissions/<tým>/` podle složky týmu a přípon. Jméno týmu, název třídy a název modelu si můžete zvolit nezávisle. Postup ukazuje [příklad odevzdání](STUDENT_GUIDE.md#jak-odevzdat-oba-soubory).
 
-```text
-students/agents/
-```
+| Součást | Příklad pro lokální trénink | Pravidlo |
+|---|---|---|
+| Zdrojový kód | `students/agents/MujMozek.py` | Soubor a třída se jmenují stejně včetně velikosti písmen. |
+| Třída | `class MujMozek` | Do menu napište `MujMozek` bez přípony. Konstruktor přijímá volání `MujMozek()`. |
+| Parametry | `students/saves/pokus_07.npz` | Název souboru si zvolíte. Musí patřit ke správné třídě. |
 
-Soubor i třída musí mít stejné jméno:
+Předpona `AIbrain_` je volitelná. Pro název třídy použijte platný identifikátor Pythonu. Registr vynechává soubor `__init__.py`. Trénink upřednostňuje `students/agents/` před `Brain_template/`. Pokud je stejný název v obou složkách, benchmark místní dvojici odmítne. Pro vlastní kopii šablony proto zvolte jiné jméno souboru i třídy. Po změně zdrojového kódu hru znovu spusťte.
 
-```text
-students/agents/AIbrain_MujTeam.py
-class AIbrain_MujTeam
-```
+[Šablona AIbrain_TeamName](Brain_template/AIbrain_TeamName.py) ukazuje požadované metody. [AIbrain_linear](students/agents/AIbrain_linear.py) je první projekt přímo v `students/agents/`. Každý mozek si při načtení kontroluje svoje parametry. Názvy i tvary vlastních parametrů si volíte sami.
 
-Název agenta se v menu, benchmark YAML a duelu zadává bez `.py`:
+| Dodaný mozek | Co očekává ve svém NPZ |
+|---|---|
+| `AIbrain_TeamName` | `w1` a `w2`, každé pole obsahuje čtyři konečná čísla. `NAME` je volitelné. |
+| `AIbrain_linear` | Matice `W` se čtyřmi řádky a alespoň jedním sloupcem, čtyři posuny `b` a popisek `NAME`. Výchozí matice má devět sloupců pro devět senzorů. |
 
-```text
-AIbrain_MujTeam
-```
+Oba dodané mozky začínají s náhodnými parametry. První NPZ vznikne při uložení výsledku tréninku. Pro vlastní mozek si vytvořte jeho vlastní sadu vah.
 
-Engine hledá agenty v pořadí:
+Instance má čitelný popisek `NAME` a konečné číselné skóre `score`. Dědění ze společné základní třídy ani typové anotace nejsou nutné. Lze použít i `__slots__`. Typová nápověda pro osm metod je v [AgentProtocol](core/protocols.py).
 
-1. `students/agents/`
-2. `AI_engines/`
+## Jak probíhá jeden krok
 
-Pokud existuje stejný název v obou složkách, použije se studentská verze.
+Hra volá následující metody v každém kroku každého aktivního auta, i když stojí. Krok trvá 1/45 sekundy simulace. Poslední může být kratší, aby jízda skončila přesně v časovém limitu. [Tempo tréninku](STUDENT_GUIDE.md#tempo-tréninku) nemění rozhraní mozku ani formát NPZ.
 
-## Konstruktor
+1. **`passcardata(x, y, speed)`** před pohybem přijme polohu středu auta v pixelech a rychlost v pixelech za sekundu simulace. Počátek je vlevo nahoře. Tyto údaje můžete využít nebo ignorovat.
+2. **`decide(data)`** dostane devět vzdáleností k překážkám v dlaždicích. Úhly vůči směru jízdy jsou `[-90, -45, -20, -5, 0, 5, 20, 45, 90]` stupňů. `data[0]` míří doprava, `data[4]` přímo před auto a `data[8]` doleva. Při prvním rozhodnutí dostanete devět nul. Skutečné vzdálenosti hra poprvé změří na konci prvního kroku, i když auto stojí. Každé další rozhodnutí vychází z měření na konci předchozího kroku. Při rozjezdu se mohou opakovat, protože paprsky měří po pixelech. Vraťte posloupnost, jejíž první čtyři prvky jsou konečná reálná čísla v pořadí **plyn, brzda, doleva, doprava**. Hra aktivuje každý povel s hodnotou vyšší než `0.5`. Například `[1.2, 0, -1, 0.8]` znamená přidat plyn a zatáčet doprava. Další prvky hra ignoruje.
+3. Po pohybu a změření paprsků volá hra **`calculate_score(distance, time, no)`**. Celková ujetá vzdálenost je v dlaždicích a čas od startu v sekundách simulace. Pomocný argument `no` můžete ignorovat. Nastavte `self.score`. Vyšší hodnota je při výběru rodičů lepší.
 
-Agent musí jít vytvořit bez argumentů:
+**Zrychlení** můžete od druhého kroku odhadnout jako `(speed - previous_speed) * 45` v px/s². Uložte si proto předchozí rychlost. Čas mezi vykreslenými snímky se mění s tempem tréninku a pro výpočet se nehodí.
 
-```python
-brain = AIbrain_MujTeam()
-```
+Povinná metoda **`getscore()`** vrací aktuální `self.score`. Při výběru rodičů hra čte přímo atribut `score`. V soutěži rozhodují společná pravidla trati a čas měřený hrou. Hra neporovnává tréninková skóre různých týmů.
 
-V `__init__` má agent připravit vše, co potřebuje pro rozhodování, mutace, skóre a ukládání.
+## Co se přenáší mezi generacemi
 
-Doporučené minimum:
+| Metoda | Co má udělat |
+|---|---|
+| `mutate()` | Změnit parametry potomka a připravit aktuální hodnoty pro uložení. |
+| `store()` | Připravit parametry v paměti. Metodu zavolejte ve vlastním kódu podle potřeby. Hra získává hodnoty k uložení přes `get_parameters()`. |
+| `get_parameters()` | Vrátit aktuální slovník parametrů včetně všech údajů, které se mají dědit. |
+| `set_parameters(parameters)` | Zkontrolovat a obnovit parametry na nové instanci. Při nesouladu vyvolat výjimku se srozumitelným důvodem. |
 
-```python
-self.NAME = "MujTeam"
-self.score = 0.0
-self.store()
-```
+**Každé auto nové generace má novou instanci.** Hra převede slovník rodiče na NPZ v paměti a předá jej každému novému mozku zvlášť. Pro potomky navíc zavolá `mutate()`. Zahrňte proto do slovníku i případné dědičné nastavení mutace. Počet průjezdů startem, poslední zatočení nebo historii rychlosti obvykle vynulujete v konstruktoru.
 
-## Povinné atributy
+Základní trénink má 10 aut, 3 generace včetně první populace, 3 rodiče a čas 5 sekund simulace na generaci. Přechod do další generace tedy vytvoří 3 kopie rodičů a 7 mutovaných potomků. Při LOAD dostane první auto načtené parametry a zbývající auta jejich mutace.
 
-Engine očekává:
+## Co obsahuje NPZ
 
-- `NAME` - lidsky čitelný název mozku pro výpisy, benchmark a debug
-- `score` - aktuální fitness hodnota agenta
+Použijte vlastní řetězcové klíče a hodnoty podporované funkcí `numpy.savez`, například čísla, řetězce nebo číselná pole. Vyhněte se klíčům `file` a `allow_pickle`, které mají v této funkci zvláštní význam. Každou hodnotu musí jít načíst pomocí `allow_pickle=False`. Slovníky vnořené do hodnot a pole typu `object` nejsou vhodné. Uložení popisku `NAME` do NPZ závisí na vašem `set_parameters`. Mozek `AIbrain_linear` ho vyžaduje, pro `AIbrain_TeamName` je volitelný.
 
-`score` má být číslo. Vyšší hodnota znamená lepší agent.
+- Výchozí režim `PARAMETER_FORMAT = "npz"` předá metodě `set_parameters` skutečný `numpy.lib.npyio.NpzFile`. Po návratu z metody se archiv zavře. Zkopírujte si z něj potřebné hodnoty.
+- Pokud vyžadujete slovník, nastavte ve třídě `PARAMETER_FORMAT = "dict"`. Hodnoty ze souboru mohou být i nulorozměrná pole NumPy. Číselný skalár lze získat pomocí `.item()`.
+- Formát je stejný při LOAD, přechodu mezi generacemi i soutěži. Při neplatných datech vyvolejte například `ValueError`. Návrat `None` znamená úspěch a výslovné `False` odmítnutí parametrů. Chybnou dvojici neřešte dosazením náhodných vah.
 
-## Povinné metody
+**Kontrola skutečně načtených vah.** Aplikace odmítne duplicitní klíče, dvojice jako `k` a `k.npy` a při ukládání také vyhrazená jména `file` a `allow_pickle`. Při chybě můžete vyvolat výjimku nebo vrátit `False` včetně `np.bool_(False)`. V tréninku se stejný obsah NPZ ověří na zkušebním autě a samostatně načte do každé nové instance. V závodě se po kontrole porovnají otisky souboru Pythonu a NPZ. Při změně dvojice zopakujte **KONTROLU**.
 
-Registry kontroluje, že agent má tyto metody:
+Vyzkoušejte obnovu do nového objektu. Před i po ní zadejte stejné polohy, rychlosti a senzory ve stejném pořadí a porovnejte výstupy `decide`. U náhodného řízení nastavte pro pokus stejný počáteční stav generátoru. Potom na kopii změňte některou významnou váhu a zvolte vstup, na který by změna měla působit. Hra sama nepozná, že dvě sítě s podobnými klíči používají různé aktivační funkce, ani zda rozhodování závisí na všech hodnotách.
 
-```python
-def decide(self, data): ...
-def mutate(self): ...
-def store(self): ...
-def get_parameters(self): ...
-def set_parameters(self, parameters): ...
-def calculate_score(self, distance, time, no): ...
-def passcardata(self, x, y, speed): ...
-def getscore(self): ...
-```
+**Průjezdy v tréninku.** Kolo se počítá samostatně pro každé auto. Průjezd ve správném směru zachová hodnoty `distance` a `time`, historii i naučené parametry. Skóre zůstává na vašem algoritmu. [Příklad s více koly](STUDENT_GUIDE.md#trénink-přes-více-kol)
 
-Typovaný tvar stejného rozhraní je v `core/protocols.py` jako `AgentProtocol`.
+## Jak si ověřit formát u lineárního mozku
 
-## decide(data)
+Pro `AIbrain_linear` vyberte **Trénuj**, do **Uložit jako** napište `moje_vahy` a stiskněte **START**. Po doběhu najdete v `students/saves/moje_vahy.npz` matici `W` tvaru `(4, 9)`, vektor `b` tvaru `(4,)` a popisek `NAME`. V metodě `decide` se každý řádek matice použije pro jeden povel. Výstup pro devět senzorů `x` je `W @ x + b`.
 
-Volá se při řízení auta.
+V **Benchmarku** vymažte **Soupisku**, do **Ručně** zadejte `AIbrain_linear:moje_vahy.npz` a stiskněte **KONTROLA → START**. Pro vlastní třídu a její uložené parametry použijte například `MujMozek:pokus_07.npz`. Vždy dosaďte skutečný název uloženého souboru.
 
-```python
-def decide(self, data):
-    return [up, down, left, right]
-```
+## Před odevzdáním
 
-`data` je sekvence raycast vzdáleností v dlaždicích. Aktuálně engine používá 9 paprsků:
+1. Vyberte, kterou sadu parametrů chcete poslat. **SAVE** uloží nejlepší auto aktuální generace. **SAVE BEST** uloží rekord z dokončených generací. Automatické uložení vybere vítěze poslední generace. Výsledek najdete v `students/saves/`.
+2. Spusťte hru znovu. Vyberte svou třídu, do `load_from` napište přesné jméno vybraného modelu a stiskněte **LOAD**. Ověřte jízdu i přechod do další generace. Při chybě zkontrolujte kód a parametry ve dvojici.
+3. Odevzdejte vlastní `.py` a ověřené `.npz`. Vyučující určí identitu týmu podle složky `students/submissions/<tým>/` nebo soupisky. Údaj `NAME` slouží pouze jako popisek.
 
-```text
-[-90, -45, -20, -5, 0, 5, 20, 45, 90]
-```
+## Co má k dispozici soutěžní auto
 
-Výstup musí mít alespoň 4 číselné hodnoty:
+Před závodem hra zkontroluje import, vytvoření objektu, načtení modelu a tři zkušební kroky. Pro vlastní jízdu spustí nový proces z původních souborů. Během jedné jízdy si můžete uchovávat stav. Při další jízdě se začíná znovu od odevzdaných parametrů.
 
-```text
-index 0 - plyn
-index 1 - brzda
-index 2 - doleva
-index 3 - doprava
-```
-
-Auto akci provede, pokud je příslušná hodnota větší než `0.5`.
-
-Příklad:
-
-```python
-return [1.0, 0.0, 0.0, 0.8]
-```
-
-Tento výstup znamená plyn a zatáčení doprava.
-
-## passcardata(x, y, speed)
-
-Volá se před `decide`.
-
-```python
-def passcardata(self, x, y, speed):
-    self.x = x
-    self.y = y
-    self.speed = speed
-```
-
-Parametry:
-
-- `x` - aktuální x pozice auta v pixelech
-- `y` - aktuální y pozice auta v pixelech
-- `speed` - aktuální rychlost auta
-
-Agent tato data může použít pro rozhodování nebo skórování. Pokud je nepotřebuje, může je jen uložit nebo ignorovat.
-
-## calculate_score(distance, time, no)
-
-Volá se během jízdy po pohybu auta.
-
-```python
-def calculate_score(self, distance, time, no):
-    self.score = distance
-```
-
-Parametry:
-
-- `distance` - celková ujetá vzdálenost auta v dlaždicích
-- `time` - čas běhu auta v sekundách
-- `no` - pomocná hodnota enginu, studenti ji nemusí používat
-
-Tato metoda má aktualizovat `self.score`. Trénink potom vybírá lepší agenty podle skóre.
-
-## getscore()
-
-Vrací aktuální skóre:
-
-```python
-def getscore(self):
-    return self.score
-```
-
-Engine používá skóre při řazení aut v tréninku.
-
-## mutate()
-
-Volá se při vytváření nové generace.
-
-```python
-def mutate(self):
-    ...
-    self.store()
-```
-
-Metoda má náhodně změnit parametry agenta. Po změně parametrů je doporučené zavolat `self.store()`, aby se aktuální stav dal uložit do `.npz`.
-
-Mutace nemá měnit rozhraní agenta. Agent musí po mutaci pořád umět `decide`, `get_parameters` a `set_parameters`.
-
-## store()
-
-Připraví parametry pro uložení:
-
-```python
-def store(self):
-    self.parameters = {
-        "W": self.W,
-        "b": self.b,
-        "NAME": self.NAME,
-    }
-```
-
-Do `parameters` ukládejte jen hodnoty, které umí `numpy.savez` uložit do `.npz`: čísla, řetězce, numpy pole nebo jednoduché kombinace těchto hodnot.
-
-## get_parameters()
-
-Vrací parametry pro `SAVE`:
-
-```python
-def get_parameters(self):
-    return self.parameters
-```
-
-Trénink při ukládání zavolá:
-
-```python
-np.savez(save_path, **brain.get_parameters())
-```
-
-Proto musí `get_parameters()` vracet slovník.
-
-## set_parameters(parameters)
-
-Obnoví agenta ze savu:
-
-```python
-def set_parameters(self, parameters):
-    self.W = parameters["W"]
-    self.b = parameters["b"]
-    self.NAME = str(parameters["NAME"])
-    self.store()
-```
-
-`parameters` může být:
-
-- `numpy.lib.npyio.NpzFile` z `np.load(...)`
-- slovník parametrů z jiného agenta
-
-Metoda musí nastavit interní stav tak, aby další volání `decide` fungovalo. Pokud save neodpovídá architektuře agenta, metoda může vyhodit chybu; engine ji zachytí a vypíše hlášku.
-
-## Save soubor
-
-Savy patří do:
-
-```text
-students/saves/
-```
-
-Doporučený název:
-
-```text
-AIbrain_MujTeam.npz
-```
-
-Save musí odpovídat architektuře agenta. Parametry uložené z jednoho typu agenta nemusí jít načíst do jiného typu agenta.
-
-## Minimální kostra agenta
-
-```python
-from __future__ import annotations
-
-import copy
-import numpy as np
-
-
-class AIbrain_MujTeam:
-    def __init__(self) -> None:
-        self.NAME = "MujTeam"
-        self.score = 0.0
-        self.W = np.zeros((4, 9))
-        self.b = np.zeros(4)
-        self.store()
-
-    def decide(self, data):
-        x = np.asarray(data, dtype=float)
-        y = self.W.dot(x) + self.b
-        return y
-
-    def mutate(self):
-        self.W += np.random.normal(0, 0.05, self.W.shape)
-        self.b += np.random.normal(0, 0.05, self.b.shape)
-        self.store()
-
-    def store(self):
-        self.parameters = {
-            "W": self.W,
-            "b": self.b,
-            "NAME": self.NAME,
-        }
-
-    def get_parameters(self):
-        return copy.deepcopy(self.parameters)
-
-    def set_parameters(self, parameters):
-        self.W = np.array(parameters["W"], dtype=float)
-        self.b = np.array(parameters["b"], dtype=float)
-        self.NAME = str(parameters["NAME"])
-        self.store()
-
-    def calculate_score(self, distance, time, no):
-        self.score = distance
-
-    def passcardata(self, x, y, speed):
-        self.x = x
-        self.y = y
-        self.speed = speed
-
-    def getscore(self):
-        return self.score
-```
-
-## Co engine garantuje
-
-Engine garantuje:
-
-- agent je vytvořen bez argumentů
-- při jízdě se volá `passcardata`, potom `decide`, potom `calculate_score`
-- při ukládání se volá `get_parameters`
-- při načítání se volá `set_parameters`
-- při nové generaci se používá kopie parametrů a `mutate`
-- agenti ze `students/agents/` mají přednost před vestavěnými agenty
-
-## Na co se nespoléhat
-
-Student by se neměl spoléhat na interní detaily enginu:
-
-- přesnou implementaci `Car_manager`
-- přesné pořadí aut ve sprite groupech
-- absolutní cesty mimo `students/`
-- přímé importy interních scén
-- to, že `no` v `calculate_score` bude mít trvale stejný význam
-
-Stabilní část je rozhraní v tomto dokumentu.
-
-## Vzor
-
-Nejlepší aktuální vzor je:
-
-```text
-AI_engines/AIbrain_linear.py
-```
-
-Pro hlubší kontrolu rozhraní slouží:
-
-```text
-core/protocols.py
-core/AgentRegistry.py
-```
+V procesu jsou k dispozici vaše dva soubory, `constants.py`, `core.parameters` a instalované knihovny. Počítejte s omezeným přístupem k souborům a se zákazem zápisu. Všechen vlastní kód zahrňte do jednoho modulu. Nepoužívejte importy z herních scén, síť ani interaktivní vstup. Dodatečné knihovny si předem ověřte s vyučujícím. Chyba či překročení času odpovědi může ukončit jízdu vašeho auta.

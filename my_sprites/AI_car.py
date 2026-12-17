@@ -1,10 +1,23 @@
 from __future__ import annotations
 
 import math
+import numpy as np
 import pygame
 from constants import SPEED, MAX_SPEED, TILESIZE, TURN_SPEED, BREAK_SPEED, FRICTION_SPEED, RAYCAST_ANGLES
 from core.protocols import AgentProtocol
 from core.TextureAtlas import TextureAtlas
+
+
+def driving_commands(decision) -> tuple[float, ...]:
+    """Stejná kontrola v úvodní zkoušce i při každém dalším kroku tréninku."""
+    try:
+        values = [decision[i] for i in range(4)]
+        if any(not np.isrealobj(v) or not math.isfinite(v) for v in values):
+            raise ValueError
+        return tuple(float(v) for v in values)
+    except (TypeError, IndexError, KeyError, ValueError, OverflowError) as exc:
+        raise ValueError("decide musí vrátit alespoň 4 konečné číselné hodnoty.") from exc
+
 
 class AI_car(pygame.sprite.Sprite):
     atlas: TextureAtlas | None = None
@@ -33,15 +46,8 @@ class AI_car(pygame.sprite.Sprite):
         self.friction = FRICTION_SPEED
         self.turn_speed = TURN_SPEED
 
-        # základní obrázek z atlasu (nahoru)
-        base_image = AI_car.atlas.get("car_black_1.png")
-
-        if (width, height) != base_image.get_size():
-            self.original_image = pygame.transform.smoothscale(base_image, (width, height))
-        else:
-            self.original_image = base_image
-
-        # první orientace
+        base = AI_car.atlas.get("car_black_1.png")
+        self.original_image = self._base_image(base, (width, height))
         self.image = pygame.transform.rotate(self.original_image, self.angle - 90)
         self.rect = self.image.get_rect(center=self.pos)
 
@@ -59,6 +65,13 @@ class AI_car(pygame.sprite.Sprite):
         # zda závodí ( tedy nenarazilo do zdi)
         self.running = True
 
+    def _base_image(self, base: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
+        return pygame.transform.smoothscale(base, size) if size != base.get_size() else base
+
+    def _update_sprite(self) -> None:
+        self.image = pygame.transform.rotate(self.original_image, self.angle - 90)
+        self.rect = self.image.get_rect(center=self.pos)
+
     def get_rel_pos(self) -> tuple[float, float]:
         return (
             self.pos.x / (TILESIZE * 10),
@@ -74,7 +87,7 @@ class AI_car(pygame.sprite.Sprite):
 
         # řízení rychlosti
         self.brain.passcardata(self.pos[0], self.pos[1], self.speed)
-        decision = self.brain.decide(self.ray_distances)
+        decision = driving_commands(self.brain.decide(self.ray_distances))
 
         if decision[0]>0.5:# up
             self.speed += self.acceleration * dt
@@ -105,8 +118,7 @@ class AI_car(pygame.sprite.Sprite):
         self.pos += direction * self.speed * dt
 
         # obrázek
-        self.image = pygame.transform.rotate(self.original_image, self.angle - 90)
-        self.rect = self.image.get_rect(center=self.pos)
+        self._update_sprite()
 
         # raycasting
         self.update_rays(blocks)
@@ -127,43 +139,27 @@ class AI_car(pygame.sprite.Sprite):
         if blocks.mask is None:
             return
 
-        mask = blocks.mask
-        w, h = blocks.image.get_size()
-        max_dist_px = math.hypot(w, h)  # maximální vzdálenost (diagonála mapy)
-
+        get_at = blocks.mask.get_at
+        w, h = map(float, blocks.image.get_size())
+        diagonal = math.hypot(w, h)
+        steps = range(1, math.ceil(diagonal) + 1)
+        origin_x, origin_y = self.pos
+        forward = pygame.math.Vector2(1, 0)
         results = []
 
         for rel_angle in self.ray_angles:
-            world_angle = self.angle + rel_angle
+            dx, dy = forward.rotate(-(self.angle + rel_angle))
+            x, y = origin_x, origin_y
 
-            # stejná konvence jako pro pohyb
-            direction = pygame.math.Vector2(1, 0).rotate(-world_angle)
-            pos = self.pos.copy()
-
-            step = 1.0  # px krok, tenký blok = 1 px, takže krok nesmí být větší
-            dist = 0.0
-            hit = False
-
-            while dist < max_dist_px:
-                pos += direction * step
-                dist += step
-
-                ix = int(pos.x)
-                iy = int(pos.y)
-
-                # mimo mapu
-                if ix < 0 or iy < 0 or ix >= w or iy >= h:
+            # Stále po 1 px kvůli tenkým stěnám. Vnitřní smyčka nevytváří
+            # nové vektory a souřadnice sčítá ve stejném pořadí jako pohyb.
+            for distance in steps:
+                x += dx
+                y += dy
+                if not (0.0 <= x < w and 0.0 <= y < h) or get_at((int(x), int(y))):
                     break
-
-                if mask.get_at((ix, iy)):
-                    hit = True
-                    break
-
-            if hit:
-                dist_tiles = dist / TILESIZE
             else:
-                dist_tiles = max_dist_px / TILESIZE  # „nic nenašel“
-
-            results.append(dist_tiles)
+                distance = diagonal
+            results.append(distance / TILESIZE)
 
         self.ray_distances = results

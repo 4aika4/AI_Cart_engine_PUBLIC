@@ -50,8 +50,10 @@ class Button:
                     self.on_release.action()
             self.pressed_inside = False
 
-    def draw(self, screen: pygame.Surface) -> None:
+    def draw(self, screen: pygame.Surface, *, selected: bool = False) -> None:
         color = (220, 220, 220) if self.hover else (200, 200, 200)
+        if selected:
+            color = (126, 213, 255)
         pygame.draw.rect(screen, color, self.rect, border_radius=8)
         pygame.draw.rect(screen, (60, 60, 60), self.rect, 2, border_radius=8)
         screen.blit(self._txt_surf, self._txt_rect)

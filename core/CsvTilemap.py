@@ -1,11 +1,39 @@
-# core/CsvTileMap.py
 from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import os
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 from typing import List, Optional
-import csv
 import pygame
-from constants import EMPTY_TILE
-from core.TextureAtlas import TextureAtlas   # uprav dle svého názvu souboru
+from constants import EMPTY_TILE, tilesides
+from core.TextureAtlas import TextureAtlas
+from core.protocols import TileGrid
+
+GRID_SIZE = 10
+START_CELL = (8, 4)
+START_TILE = "road_dirt42"
+
+
+def validate_grid(grid: TileGrid) -> None:
+    """Čísla řádků a sloupců v hláškách odpovídají editoru CSV (od jedné)."""
+    if len(grid) != GRID_SIZE:
+        raise ValueError(f"Mapa má {len(grid)} řádků, musí jich mít {GRID_SIZE}.")
+    starts = []
+    for r, row in enumerate(grid):
+        if len(row) != GRID_SIZE:
+            raise ValueError(f"Řádek {r + 1} má {len(row)} sloupců, musí jich mít {GRID_SIZE}.")
+        for c, name in enumerate(row):
+            if name not in tilesides:
+                raise ValueError(f"Řádek {r + 1}, sloupec {c + 1} – neznámá dlaždice {name[:32]!r}.")
+            if name == START_TILE:
+                starts.append((r, c))
+    if starts != [START_CELL]:
+        r, c = START_CELL
+        raise ValueError(f"Mapa musí mít jediný start {START_TILE} na řádku {r + 1} ve sloupci {c + 1}.")
+
 
 class CsvTileMap:
     def __init__(
@@ -21,6 +49,7 @@ class CsvTileMap:
     ):
         self.atlas = atlas
         self.csv_path = Path(csv_path)
+        self.source_sha256 = ""
         self.grid: List[List[str]] = []
         self.tile_w = tile_w
         self.tile_h = tile_h
@@ -34,24 +63,24 @@ class CsvTileMap:
         self._base_tile_cached: Optional[pygame.Surface] = None
 
     def load_csv(self) -> None:
-        with open(self.csv_path, "r", newline="", encoding="utf-8-sig") as f:
-            reader = csv.reader(f)
-            grid = []
+        # Otisk a mřížka vždy pocházejí ze stejných dat, i kdyby se soubor změnil.
+        raw = self.csv_path.read_bytes()
+        try:
+            source = io.StringIO(raw.decode("utf-8-sig"), newline="")
+        except UnicodeDecodeError as exc:
+            raise ValueError("CSV musí být v kódování UTF-8.") from exc
+        reader = csv.reader(source, strict=True)
+        grid = []
+        try:
             for row in reader:
-                # NEODSTRANUJI prázdné položky – chceme mít přesnou mřížku.
-                if not row:
-                    continue
-                items = [cell.strip() for cell in row]
-                grid.append(items)
-
-        if not grid:
-            raise ValueError(f"CSV '{self.csv_path}' je prázdné.")
-
-        w0 = len(grid[0])
-        for i, r in enumerate(grid):
-            if len(r) != w0:
-                raise ValueError(f"Řádek {i} má jinou délku ({len(r)}) než první řádek ({w0}).")
+                names = (cell.strip() for cell in row)
+                grid.append([EMPTY_TILE if name in ("", ".", self.empty_symbol) else name for name in names])
+        except csv.Error as exc:
+            raise ValueError(f"Chybný zápis CSV u řádku {reader.line_num}.") from exc
+        validate_grid(grid)
         self.grid = grid
+        self.surface = None
+        self.source_sha256 = hashlib.sha256(raw).hexdigest()
 
     def _ensure_tile_size(self) -> None:
         if self.tile_w is None or self.tile_h is None:
@@ -107,13 +136,10 @@ class CsvTileMap:
         for r, row in enumerate(self.grid):
             py = r * self.tile_h
             for c, name in enumerate(row):
-                if not name or name == self.empty_symbol:
+                if name == self.base_tile:
                     continue
                 px = c * self.tile_w
-                try:
-                    tile = self.atlas.get(name)
-                except KeyError:
-                    tile = self._missing_tile(self.tile_w, self.tile_h)
+                tile = self.atlas.get(name)
                 bg.blit(tile, (px, py))
 
         try:
@@ -139,38 +165,35 @@ class CsvTileMap:
             py = row * self.tile_h
             rect = pygame.Rect(px, py, self.tile_w, self.tile_h)
 
-            # obnov base v buňce (nebo vyčisti do transparentní)
+            # Stejná skladba jako při načtení CSV. Zmenšené textury mohou mít
+            # i na pohled neprůhledné pixely s alfa < 255, proto začneme prázdnou buňkou.
+            self.surface.fill((0, 0, 0, 0), rect)
             if self._base_tile_cached is not None:
                 self.surface.blit(self._base_tile_cached, (px, py))
-            else:
-                # čistě transparentní vyčištění
-                self.surface.fill((0,0,0,0), rect)
 
-            # polož overlay, pokud není prázdný symbol
-            if name and name != self.empty_symbol:
+            if name and name != self.empty_symbol and name != self.base_tile:
                 tile = self.atlas.get(name)
                 if (tile.get_width(), tile.get_height()) != (self.tile_w, self.tile_h):
                     tile = pygame.transform.smoothscale(tile, (self.tile_w, self.tile_h))
                 self.surface.blit(tile, (px, py))
 
-    def save_csv(self, path: str | Path) -> None:
+    def save_csv(self, path: str | Path, *, overwrite: bool = False) -> None:
+        """Přepis potvrzený v editoru proběhne až po dokončení celého zápisu."""
+        validate_grid(self.grid)
         out = Path(path)
-        with open(out, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            for row in self.grid:
-                writer.writerow(row)
-
-    @staticmethod
-    def _missing_tile(w: int, h: int) -> pygame.Surface:
-        s = pygame.Surface((w, h), pygame.SRCALPHA)
-        s.fill((255, 0, 255))
-        pygame.draw.line(s, (0, 0, 0), (0, 0), (w, h), 2)
-        pygame.draw.line(s, (0, 0, 0), (0, h), (w, 0), 2)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = NamedTemporaryFile(mode="w", dir=out.parent, newline="", encoding="utf-8", delete=False)
+        stage = Path(tmp.name)
         try:
-            s = s.convert_alpha()
-        except pygame.error:
-            pass
-        return s
+            with tmp:
+                csv.writer(tmp).writerows(self.grid)
+            if overwrite:
+                stage.replace(out)
+            else:
+                # Existující soubor nepřepíšeme ani při souběhu dvou editorů.
+                os.link(stage, out)
+        finally:
+            stage.unlink(missing_ok=True)
 
     # Změna base dlaždice za běhu
     def set_base_tile(self, name: Optional[str], rebuild: bool = True) -> None:

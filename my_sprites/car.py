@@ -124,8 +124,9 @@ class car(pygame.sprite.Sprite):
                 ix = int(pos.x)
                 iy = int(pos.y)
 
-                # mimo mapu
-                if ix < 0 or iy < 0 or ix >= w or iy >= h:
+                # Otevřený konec silnice je hranice měření, nikoliv volná cesta do nekonečna.
+                if pos.x < 0 or pos.y < 0 or ix >= w or iy >= h:
+                    hit = True
                     break
 
                 if mask.get_at((ix, iy)):

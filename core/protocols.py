@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Protocol, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, Sequence, TypeAlias
 
 import pygame
+
+if TYPE_CHECKING:
+    from core.tracks import Track
 
 
 ColorRGB: TypeAlias = tuple[int, int, int]
@@ -53,7 +56,7 @@ class RestartableSceneProtocol(SceneProtocol, Protocol):
 
 
 class MapSceneProtocol(RestartableSceneProtocol, Protocol):
-    def get_map_name(self, mapname: str | Path) -> None: ...
+    def set_track(self, track: Track) -> None: ...
 
 
 class MapResolverProtocol(Protocol):

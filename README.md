@@ -1,52 +1,97 @@
-# AI Cart V2
+# AI Cart V2 · Studentská verze
 
-AI Cart V2 je výukový Pygame projekt pro evoluční trénování závodních AI agentů. Studenti píšou vlastní "mozek" auta, trénují ho na mapě, ukládají parametry do `.npz` souboru a potom mohou agenty porovnávat v duelu nebo benchmarku.
+Karel Šafr, PhD · [English](README.en.md) · [Návod pro studenty](STUDENT_GUIDE.md) · [Rozhraní mozku](AGENT_INTERFACE.md) · [Struktura projektu](PROJECT_STRUCTURE.md)
 
-Autor: Karel Šafr, PhD
+Naučte auto projet okruh. Nejdřív si vyzkoušejte funkční [lineární mozek](students/agents/AIbrain_linear.py), potom si ze [šablony](Brain_template/AIbrain_TeamName.py) vytvořte vlastní. Oba mozky začínají s náhodnými parametry. První soubor s vahami získáte tréninkem.
 
-## Pro koho projekt je
+## Spuštění
 
-- studenti, kteří chtějí vytvořit vlastního agenta
-- vyučující, kteří chtějí spouštět tréninky, benchmarky a porovnání týmů
-- kdokoliv, kdo si chce prohlédnout jednoduchý evoluční závodní engine v Pythonu
+Rozbalte celý ZIP do složky, kam můžete zapisovat. Otevřete terminál ve složce s `main.py`. Doporučujeme Python 3.12. Na macOS a Linuxu ověřte verzi příkazem `python3 --version`. Pokud máte více verzí, můžete v prvním příkazu použít přímo `python3.12`.
 
-## Rychlé spuštění
-
-Spouštějte projekt z kořene `AI_Cart_engine_V2/`.
+**První spuštění na macOS nebo Linuxu**
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install pygame numpy
+python -m pip install pygame numpy
 python main.py
 ```
 
-Na Windows použijte aktivaci virtuálního prostředí podle svého terminálu, například `.venv\Scripts\activate`.
+**První spuštění na Windows v PowerShellu**
 
-## Kde co najít
-
-- [STUDENT_GUIDE.md](STUDENT_GUIDE.md) - hlavní návod pro studenty: vytvoření agenta, trénink, save/load, mapy, duel a benchmark
-- [AGENT_INTERFACE.md](AGENT_INTERFACE.md) - přesný kontrakt mezi enginem a studentským agentem
-- [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) - mapa projektu, běhový tok a hranice mezi enginem a studentskou prací
-- [students/README.md](students/README.md) - krátký tahák přímo ve studentské složce
-
-## Základní princip
-
-Student dodá hlavně dva soubory:
-
-```text
-students/agents/AIbrain_<NazevTymu>.py
-students/saves/AIbrain_<NazevTymu>.npz
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pygame numpy
+.\.venv\Scripts\python.exe main.py
 ```
 
-Agent se načítá automaticky ze `students/agents/`. Natrénované parametry se ukládají do `students/saves/`. Vlastní mapy patří do `students/maps/` a výsledky benchmarků, tréninkové CSV logy a grafy do `students/results/`.
+**Při dalším spuštění** otevřete terminál opět ve složce s `main.py`. Prostředí i balíčky už máte. V tabulce vyberte příkaz podle svého systému.
 
-Výchozí agent je `AIbrain_linear`.
+| Úkol | macOS a Linux | Windows v PowerShellu |
+|---|---|---|
+| Spustit hru | `.venv/bin/python main.py` | `.\.venv\Scripts\python.exe main.py` |
+| Doplnit grafy tréninku | `.venv/bin/python -m pip install matplotlib` | `.\.venv\Scripts\python.exe -m pip install matplotlib` |
 
-## První orientace
+Grafy jsou volitelné. Hra i zápis výsledků do CSV fungují bez Matplotlibu. První spuštění ověříte přes **Hraj** na mapě `DefaultRace`. Šipkou nahoru se rozjedete, po nárazu vás **R** vrátí na start a **Esc** do menu.
 
-Pokud jste student a chcete začít pracovat, otevřete [STUDENT_GUIDE.md](STUDENT_GUIDE.md).
+**Kopírování a vkládání** · Klikněte do textového nebo číselného pole. Stiskem **Ctrl+A** označíte celý obsah, **Ctrl+C** zkopírujete výběr a **Ctrl+V** vložíte text ze schránky. Na Macu použijte **⌘A**, **⌘C** a **⌘V**. [Jak přenést název modelu](STUDENT_GUIDE.md#kopírování-a-vkládání-textu)
 
-Pokud chcete jen vědět, jaké metody musí agent mít, otevřete [AGENT_INTERFACE.md](AGENT_INTERFACE.md).
+## První trénink a kontrola vah
 
-Pokud upravujete engine nebo kontrolujete strukturu projektu, otevřete [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md).
+1. V menu ponechte **Agent** `AIbrain_linear` a **Mapa** `DefaultRace`. Otevřete **Trénuj**.
+2. Do **Uložit jako** napište `moje_vahy`. Ostatní pole nechte prázdná, stiskněte **START** a počkejte na konec třetí generace. Hra automaticky uloží vítěze poslední generace do `students/saves/moje_vahy.npz`. Pokud už soubor existoval, použijte skutečné jméno nového souboru.
+3. Přes **Esc** se vraťte do menu a otevřete **Benchmark**. Vymažte celé pole **Soupiska** včetně `trida`. Do **Ručně** napište `AIbrain_linear:moje_vahy.npz`. Zvolte **KONTROLA** a potom **START**. Auto po krátkém tréninku ještě nemusí dojet.
+
+Zelené auto jede nebo krátce stojí. Po sekundě stání v simulaci je oranžové a může se znovu rozjet. Červená znamená náraz, šedá výjezd z mapy nebo průjezd bránou v protisměru. Po správně projetém kole auto pokračuje přes zelené šipky do dalšího kola. [Tempo tréninku](STUDENT_GUIDE.md#tempo-tréninku) lze měnit za jízdy mezi **0,5×**, **1×**, **2×**, **4×** a **MAX**.
+
+V režimu **Mapa** si vytvořte vlastní trať a uložte ji pod novým jménem. V menu pak do pole **Mapa** napište název bez přípony `.csv`. Postup najdete na konci [studentského návodu](STUDENT_GUIDE.md).
+
+## Vlastní mozek a odevzdání
+
+Zkopírujte `Brain_template/AIbrain_TeamName.py` do `students/agents/MujMozek.py`. V kopii nahraďte všechny výskyty `AIbrain_TeamName` názvem `MujMozek`. Název souboru bez přípony musí přesně odpovídat názvu třídy včetně velikosti písmen. Po restartu hry zvolte v poli **Agent** nový název. [Rozhraní mozku](AGENT_INTERFACE.md) popisuje senzory, řízení, skóre a ukládání vlastních parametrů.
+
+[Odevzdejte společně](STUDENT_GUIDE.md#jak-odevzdat-oba-soubory) jeden soubor `.py` a jeden odpovídající `.npz`. Například tým Novak odevzdá `MujMozek.py` a `pokus_07.npz`. Název NPZ si volíte sami. Před předáním vyzkoušejte přesně tuto dvojici v Benchmarku pomocí `MujMozek:pokus_07.npz`. Jiný model se stejnými rozměry může kontrolou projít i při záměně.
+
+## Závod třídy
+
+Každý tým má [vlastní složku](students/submissions/README.md) přímo v `students/submissions/`. Dvojici souborů rozbalte přímo do ní. V nové instalaci je soupiska **TŘÍDA** prázdná.
+
+```text
+students/submissions/
+  Novak/
+    MujMozek.py
+    pokus_07.npz
+  Svoboda/
+    Auto.py
+    vitez.npz
+```
+
+- **Benchmark → TŘÍDA → KONTROLA → START** spustí společnou jízdu. Před startem si najděte číslo týmu. Čísla všech aut zůstávají na trati až do výsledků, včetně zastavených aut. **PgUp / PgDn** nebo kolečko mění jen stránku seznamu vpravo. V CSV je startovní číslo `benchmark_order` a umístění `rank`.
+- **Souboj** porovná dvě auta. Nejprve vyberte soupisku v Benchmarku, vraťte se přes **Esc** a v Souboji vyberte dva týmy šipkami. Pak zvolte **LOAD MAP → START DUEL**. [Vlastní soupiska a duel](students/README.md#vlastní-soupiska-a-duel) popisuje i ruční výběr.
+
+## Pravidla a výsledky
+
+Na `DefaultRace` jede auto od startu doleva. V režimu **OKRUH** musí projet všech 47 dlaždic ve správném pořadí a směru včetně cílové. Přepnutí na **POLÍČKO** slouží pro jinou úlohu, kde stačí dojet na zvolené místo. Číslování řádků a sloupců začíná nulou. Výchozí start je (8, 4), cíl (8, 5). V duelu se po projetí všech polí měří překročení zelené čáry, proto se časy mohou mírně lišit.
+
+Auta mají stejnou polohu a orientaci na startu a vzájemně se neblokují. Fyzika používá krok 1/45 s. Dojezd přesně na časovém limitu platí. Vlastní paměť a učení v jedné jízdě jsou možné. Každá nová jízda začíná z odevzdaných souborů. Seed inicializuje `random` a běžný generátor `numpy.random`. Student může používat i jiný zdroj náhody. Pokud se jede vícekrát, předem oznamte počet jízd a způsob hodnocení. Každá jízda má vlastní CSV.
+
+| Stav | Význam |
+|---|---|
+| `FINISHED` | Platný dojezd. Shodné časy sdílejí místo, například 1, 1, 3. |
+| `CRASH` / `OUT` | Náraz nebo opuštění mapy. |
+| `TIMEOUT` | Vypršel limit jízdy. |
+| `DNS` | Vyučující potvrdil vynechání vadné dvojice. |
+| `ERROR` | Chyba mozku za jízdy nebo vypršení doby pro odpověď. |
+| `STOP` | Ruční zastavení dosud jedoucího auta. |
+
+Ve `students/results/` najdete CSV s časem, průjezdy, názvem týmu, identifikátorem jízdy, pravidly a dostupnými otisky SHA-256 tratě a obou souborů. Pouze dojezdy dostávají pořadí `rank`. Ujetá vzdálenost je pomocný údaj. Při kolizi názvů dostane nový soubor číselnou příponu. Pokud zápis selže, ponechte hru otevřenou, opravte oprávnění nebo název a stiskněte **ULOŽIT ZNOVU**. Ukončením aplikace se neuložené výsledky ztratí.
+
+Sloupec `source` označuje původ dvojice. Hodnota `local` znamená místního agenta s váhami v `students/saves/`, `submissions` dvojici ze složky týmu.
+
+**Jak výsledky zkontrolovat.** Každý přihlášený tým má jeden řádek, včetně vynechaných týmů. U platného dojezdu zkontrolujte `status = FINISHED`, shodu `checkpoints` s `checkpoints_required` a čas `finish_time_s` v limitu. Pořadí je jedna plus počet rychlejších aut. Dvě první místa tedy následuje třetí místo. Ostatní stavy mají prázdný čas dojezdu a pořadí. Vzdálenost `distance_tiles` zahrnuje i zatáčky a případné návraty. Počet kontrolních bodů se počítá samostatně. `py_sha256` a `npz_sha256` slouží k porovnání obsahu souborů se zkontrolovanou dvojicí.
+
+### Co kontrola ověří
+
+Každá dvojice projde importem, konstrukcí, načtením NPZ a třemi zkušebními kroky v samostatném procesu. Pro závod vznikne nový proces každého týmu. Příprava má limit 15 sekund na proces, za jízdy má mozek na odpověď jednu sekundu. Výjimka nebo zacyklení jednotlivého auta neukončí ostatní jízdy. Vlastní `set_parameters` musí ověřit význam a rozměry hodnot. Kontrola nemůže poznat algoritmus, který odevzdané váhy potichu ignoruje.
+
+**Provoz ve třídě.** Studentský Python je spustitelný kód. Závod používá dočasné kopie, omezuje operace se soubory v Pythonu a odděluje týmy. Tato opatření nezaručují izolaci vůči úmyslně škodlivému kódu. Pro neprověřená odevzdání použijte vyhrazené prostředí bez osobních dat a s omezenými oprávněními. Ve volbě **Trénuj** se vybraná vlastní třída importuje přímo do hry.

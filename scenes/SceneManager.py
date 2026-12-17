@@ -1,17 +1,19 @@
 from __future__ import annotations
 
-from core.CsvTilemap import CsvTileMap
 from pathlib import Path
-from constants import EMPTY_TILE, PATH_DEFAULT_SETTINGS, PATH_STUDENT_MAPS
+
 from core.AgentRegistry import AgentRegistry, AgentClass
+from core.CsvTilemap import CsvTileMap
 from core.protocols import MapSceneProtocol, RestartableSceneProtocol, SceneProtocol
+from core.tracks import Track, load_track, map_path
+
 
 class SceneManager:
     def __init__(self, screen):
         self.screen = screen
         self.cur_scene: SceneProtocol
         self.menu_scene: SceneProtocol
-        self.mapeditor_scene: SceneProtocol
+        self.mapeditor_scene: RestartableSceneProtocol
         self.playgame_scene: MapSceneProtocol
         self.training_scene: MapSceneProtocol
         self.duel_scene: RestartableSceneProtocol
@@ -23,6 +25,7 @@ class SceneManager:
         self.agent_registry: AgentRegistry
         self.brain: AgentClass | None = None
         self.brain_name: str | None = None
+        self.last_error = ""
 
     def add_menu(self, menu_scene: SceneProtocol) -> None:
         self.cur_scene = menu_scene
@@ -31,27 +34,41 @@ class SceneManager:
     def set_menu(self) -> None:
         self.cur_scene = self.menu_scene
 
-    def add_mapeditor(self, mapeditor_scene: SceneProtocol) -> None:
+    def add_mapeditor(self, mapeditor_scene: RestartableSceneProtocol) -> None:
         self.mapeditor_scene = mapeditor_scene
 
     def set_mapa(self) -> None:
+        self.mapeditor_scene.restart()
         self.cur_scene = self.mapeditor_scene
 
     def add_playgame(self, playgame_scene: MapSceneProtocol) -> None:
         self.playgame_scene = playgame_scene
 
-    def set_playgame(self, mapname: str | Path) -> None:
-        self.cur_scene = self.playgame_scene
-        self.playgame_scene.get_map_name(mapname)
-        self.playgame_scene.restart()
+    def set_playgame(self, mapname: str | Path) -> bool:
+        return self._open_map_scene(self.playgame_scene, mapname)
 
     def add_training(self, training_scene: MapSceneProtocol) -> None:
         self.training_scene = training_scene
 
-    def set_training(self,mapname: str | Path) -> None:
-        self.cur_scene = self.training_scene
-        self.training_scene.get_map_name(mapname)
-        self.training_scene.restart()
+    def set_training(self, mapname: str | Path, agent_name: str | None = None) -> bool:
+        name = self.brain_name if agent_name is None else agent_name
+        return self._open_map_scene(self.training_scene, mapname, name or "")
+
+    def _open_map_scene(self, scene: MapSceneProtocol, mapname: str | Path,
+                        agent_name: str | None = None) -> bool:
+        self.last_error = ""
+        try:
+            track = self.prepare_track(mapname)
+        except ValueError as exc:
+            self.last_error = str(exc)
+            return False
+        if agent_name is not None and not self.set_brain(agent_name):
+            return False
+        self.use_track(track)
+        scene.set_track(track)
+        scene.restart()
+        self.cur_scene = scene
+        return True
 
     def set_cur_tmap(self, tmap: CsvTileMap) -> None:
         self.cur_tmap = tmap
@@ -68,16 +85,15 @@ class SceneManager:
     def set_vehicle_atlas(self, vehicles_atlas) -> None:
         self.vehicles_atlas = vehicles_atlas
 
+    def prepare_track(self, map_name: str | Path) -> Track:
+        return load_track(self.resolve_map_path(map_name), self.atlas_tmap, self.TILESIZE)
+
+    def use_track(self, track: Track) -> None:
+        self.cur_tmap = track.tmap
+
     def load_tmap(self, map_file: str | Path) -> None:
-        self.cur_tmap = CsvTileMap(
-            self.atlas_tmap,
-            map_file,
-            tile_w=self.TILESIZE,
-            tile_h=self.TILESIZE,
-            base_tile=EMPTY_TILE,  # základní výplň mapy
-            empty_symbol="."  # POZOR! prázdné buňky v CSV znamenají „jen base“
-        )
-        self.cur_tmap.prerender()
+        """Kompatibilita s voláním nad cestou vrácenou resolve_map_path."""
+        self.use_track(self.prepare_track(Path(map_file)))
 
     def draw(self) -> None:
         self.cur_scene.draw(self.screen)
@@ -96,10 +112,10 @@ class SceneManager:
     def add_agent_registry(self, agent_registry: AgentRegistry) -> None:
         self.agent_registry = agent_registry
         self.brain_name = agent_registry.default_name()
-        self.brain = agent_registry.default_agent()
+        self.brain = None
 
         if self.brain_name is None:
-            print("ERROR: nebyl nalezen zadny platny agent")
+            print("Žádný agent pro trénink. Benchmark může načíst odevzdání ze složek týmů.")
         else:
             print(f"Vychozi agent pro trening: {self.brain_name}")
 
@@ -110,14 +126,22 @@ class SceneManager:
         return self.brain
 
     def set_brain(self, brain_name: str | None) -> bool:
+        self.last_error = ""
         if not hasattr(self, "agent_registry"):
-            print("ERROR: AgentRegistry neni inicializovany")
+            self.last_error = "Registr agentů není připravený."
             return False
 
-        selected_name = (brain_name or "").strip() or self.agent_registry.default_name()
+        selected_name = (brain_name or "").strip()
+        if not selected_name:
+            self.last_error = "Zadejte název agenta pro trénink."
+            return False
         brain = self.agent_registry.get(selected_name)
         if brain is None:
-            print(f"ERROR: agent '{brain_name}' nebyl nalezen. Dostupni agenti: {', '.join(self.get_agent_names())}")
+            reason = next((error for key, error in self.agent_registry.errors.items()
+                           if key == selected_name or key.endswith("." + selected_name)),
+                          "Agent nebyl nalezen. Zkontrolujte název třídy a souboru.")
+            self.last_error = f"{selected_name} – {reason}"
+            print(self.last_error)
             return False
 
         self.brain = brain
@@ -139,24 +163,11 @@ class SceneManager:
         return self.agent_registry.get(agent_name)
 
     def resolve_map_path(self, map_name: str | Path) -> Path:
-        name = (map_name or "").strip()
-        if not name:
-            name = "DefaultRace"
-
-        if name.endswith(".csv"):
-            explicit_path = Path(name)
-            if explicit_path.is_file():
-                return explicit_path
-            name = explicit_path.stem
-
-        if name in ("DefaultRace", "DefaultReset"):
-            return Path(PATH_DEFAULT_SETTINGS) / f"{name}.csv"
-
-        student_path = Path(PATH_STUDENT_MAPS) / f"{name}.csv"
-        if student_path.is_file():
-            return student_path
-
-        return student_path
+        if isinstance(map_name, Path) and map_name.parent != Path("."):
+            if map_path(map_name.name) != map_name:
+                raise ValueError("Mapa musí být ve složce students/maps nebo DefaultSettings.")
+            return map_name
+        return map_path(str(map_name or "").strip() or "DefaultRace")
 
     def add_duel(self, duel_scene: RestartableSceneProtocol) -> None:
         self.duel_scene = duel_scene

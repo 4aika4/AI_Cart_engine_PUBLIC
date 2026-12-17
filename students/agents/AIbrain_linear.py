@@ -11,28 +11,28 @@ from typing import Any, Sequence
 N_INPUTS = 9
 N_ACTIONS = 4  # [up, down, left, right]
 
-# vždy pojmenováváme jako "AIbrain_jemnoteamu"
+# Třída má stejné jméno jako soubor bez .py. Předpona AIbrain_ je volitelná.
 class AIbrain_linear:
     def __init__(self) -> None:
         super().__init__()
         self.score = 0
-        self.chars = string.ascii_letters + string.digits  # pro potreby náhdných znaků
+        self.chars = string.ascii_letters + string.digits
         self.decider = 0
-        self.x = 0 # sem se ulozí souradnice x, max HEIGHT*1.3
-        self.y = 0 # sem se ulozí souradnice y, max HEIGHT (800)
-        self.speed = 0 # sem se ukládá souradnice, max MAXSPEED ( 500)
+        # Polohu a rychlost doplní hra přes passcardata.
+        self.x = 0
+        self.y = 0
+        self.speed = 0
 
         self.init_param()
 
     def init_param(self) -> None:
-        # zde si vytvoríme promnenne co potrebujeme pro nas model
-        # parametry modely vzdy inicializovat v této metode
+        # Každá akce má devět vah a jeden posun.
         self.W = (np_random.rand(N_ACTIONS, N_INPUTS) - 0.5) / N_INPUTS
         self.b = (np_random.rand(N_ACTIONS) - 0.5)
 
         self.NAME = "SAFR_linear"
 
-        # vždy uložit!
+        # Připravíme první sadu parametrů.
         self.store()
 
     def decide(self, data: Sequence[float]) -> np.ndarray:
@@ -49,15 +49,13 @@ class AIbrain_linear:
         # lineární kombinace pro každou akci: W @ x + b
         z = self.W.dot(x) + self.b
 
-        # vracíme přímo z; AI_car pak dělá threshold > 0.5
+        # Hra aktivuje každý povel s hodnotou vyšší než 0,5.
         return z
 
     def mutate(self) -> None:
         """
-        Mutace: všechny váhy i biasy se malé náhodně posunou.
-        Tím se skutečně mění lineární kombinace pro každou akci.
+        Každou váhu a posun změníme o náhodné číslo od −0,05 do 0,05.
         """
-        # náhodné perturbace ~ [-0.1, 0.1]
         delta_W = (np_random.rand(*self.W.shape) - 0.5) * 0.1
         delta_b = (np_random.rand(*self.b.shape) - 0.5) * 0.1
 
@@ -77,23 +75,22 @@ class AIbrain_linear:
         })
 
     def set_parameters(self, parameters: Any) -> None:
-        if isinstance(parameters, np.lib.npyio.NpzFile):
-            params_dict = {key: parameters[key] for key in parameters.files}
-        else:
-            params_dict = copy.deepcopy(parameters)
-
-        self.parameters = params_dict
-
-        # Zde nastavit co chceme ukládat:
-        self.W = np.array(self.parameters["W"], dtype=float)
-        self.b = np.array(self.parameters["b"], dtype=float)
-        self.NAME = str(self.parameters["NAME"])
-
+        # Rozměry kontroluje tento konkrétní mozek. Počet vstupů může být různý.
+        W = np.array(parameters["W"], dtype=float, copy=True)
+        b = np.array(parameters["b"], dtype=float, copy=True)
+        if W.ndim != 2 or W.shape[0] != N_ACTIONS or W.shape[1] == 0:
+            raise ValueError(f"W musí mít {N_ACTIONS} řádky a alespoň jeden sloupec.")
+        if b.shape != (N_ACTIONS,):
+            raise ValueError(f"b musí obsahovat {N_ACTIONS} posuny.")
+        if not np.isfinite(W).all() or not np.isfinite(b).all():
+            raise ValueError("Váhy a posuny musí být konečná čísla.")
+        self.NAME = str(parameters["NAME"])
+        self.W, self.b = W, b
+        self.store()
 
     def calculate_score(self, distance: float, time: float, no: int) -> None:
         self.score = distance
 
-    ##################### do těchto funkcí není potřeba zasahovat:
     def passcardata(self, x: float, y: float, speed: float) -> None:
         self.x = x
         self.y = y
@@ -103,4 +100,5 @@ class AIbrain_linear:
         return self.score
 
     def get_parameters(self) -> dict[str, Any]:
+        self.store()
         return copy.deepcopy(self.parameters)

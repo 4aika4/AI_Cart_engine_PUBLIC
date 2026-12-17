@@ -1,496 +1,402 @@
+"""Souboj dvou ověřených odevzdání na jednom úplném okruhu."""
 from __future__ import annotations
 
-import pygame, os
-import numpy as np
-from pathlib import Path
+import math
+import textwrap
+from typing import Callable
 
-from constants import (
-    BLACK, WHITE,
-    WIDTH, HEIGHT,
-    TILESIZE,
-    MAP_MENUSIZE, MAP_BUTTON_IDENT, MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT, MAP_BUTTON_FONTSIZE,
-    tilesides, PATH_SAVES
-)
+import pygame
+
+from constants import BLACK, WHITE, WIDTH, HEIGHT, TILESIZE, MAP_MENUSIZE
+from core.course import cell, lap_route
+from core.race import AgentError, start_brain
+from core.results import clean_text, finish_time_format
+from core.roster import Entry, examples_available
 from my_sprites.AI_car import AI_car
-from my_sprites.block import Blocks
 from UI.TextInput import TextInput
 from UI.Button import Button
-from core.protocols import AgentProtocol
 
 
-class _LoadMapButton:
-    def __init__(self, duel_scene: "DuelScene"):
-        self.duel_scene = duel_scene
+STEPS_PER_SECOND = 45
+DEFAULT_LIMIT = 50
+FINISH_TILE = (8, 5)
+COLORS = ((126, 213, 255), (255, 213, 89))
+STATUS = {
+    "FINISHED": "V cíli", "CRASH": "Havárie", "WRONG_WAY": "Opačný směr",
+    "OUT": "Mimo mapu", "TIMEOUT": "Časový limit", "ERROR": "Chyba agenta",
+    "RUNNING": "Na trati", "STOP": "Přerušeno",
+}
+
+
+class _Action:
+    def __init__(self, callback: Callable[[], object]):
+        self.callback = callback
 
     def action(self) -> None:
-        self.duel_scene.load_map()
+        self.callback()
 
 
-class _StartRaceButton:
-    def __init__(self, duel_scene: "DuelScene"):
-        self.duel_scene = duel_scene
-
-    def action(self) -> None:
-        self.duel_scene.start_race()
+class DuelCar(AI_car):
+    def __init__(self, start_pos, brain, number: int, entry: Entry):
+        super().__init__(*start_pos, 10, 20, brain)
+        self.number = number
+        self.entry = entry
+        self.visited = 0
+        self.previous = cell(start_pos)
+        self.status = "RUNNING"
+        self.has_finished = False
+        self.finish_time: float | None = None
+        self.order: int | None = None
+        self.error = ""
 
 
 class DuelScene:
     def __init__(self, scene_manager):
         self.scene_manager = scene_manager
-        self.font = pygame.font.SysFont(None, MAP_BUTTON_FONTSIZE)
-        self.font_small = pygame.font.SysFont(None, int(MAP_BUTTON_FONTSIZE * 0.7))
-
         self.active = True
+        self.font = pygame.font.SysFont(None, 28)
+        self.font_small = pygame.font.SysFont(None, 21)
+        self.side = WIDTH - MAP_MENUSIZE
+        self.x = self.side + 12
+        self.width = MAP_MENUSIZE - 24
 
-        # -------- Text inputy vpravo --------
-        # mapa
-        self.input_map = TextInput(
-            pygame.Rect(
-                WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT,
-                5 + TILESIZE * 0,
-                MAP_BUTTON_WIDTH,
-                int(MAP_BUTTON_HEIGHT * 0.7)
-            ),
-            self.font_small,
-            "map_name"
-        )
-        self.input_map.set_default("DefaultRace")
+        def field(y, name, default=""):
+            inp = TextInput(pygame.Rect(self.x, y, self.width, 30), self.font_small, name)
+            inp.set_default(default)
+            return inp
 
-        # engine 1 - třída agenta, třída se jmenuje stejně jako soubor
-        self.input_engine1 = TextInput(
-            pygame.Rect(
-                WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT,
-                5 + TILESIZE * 0.5,
-                MAP_BUTTON_WIDTH,
-                int(MAP_BUTTON_HEIGHT * 0.7)
-            ),
-            self.font_small,
-            "engine1_class"
-        )
-        self.input_engine1.set_default("AIbrain_TeamName")
-
-        # engine 1 - uložený mozek
-        self.input_engine1_save = TextInput(
-            pygame.Rect(
-                WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT,
-                5 + TILESIZE * 1.0,
-                MAP_BUTTON_WIDTH,
-                int(MAP_BUTTON_HEIGHT * 0.7)
-            ),
-            self.font_small,
-            "engine1_save"
-        )
-        self.input_engine1_save.set_default("userbrain.npz")
-
-        # engine 2 - třída
-        self.input_engine2 = TextInput(
-            pygame.Rect(
-                WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT,
-                5 + TILESIZE * 1.5,
-                MAP_BUTTON_WIDTH,
-                int(MAP_BUTTON_HEIGHT * 0.7)
-            ),
-            self.font_small,
-            "engine2_class"
-        )
-        self.input_engine2.set_default("AIbrain_TeamName")
-
-        # engine 2 - uložený mozek
-        self.input_engine2_save = TextInput(
-            pygame.Rect(
-                WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT,
-                5 + TILESIZE * 2.0,
-                MAP_BUTTON_WIDTH,
-                int(MAP_BUTTON_HEIGHT * 0.7)
-            ),
-            self.font_small,
-            "engine2_save"
-        )
-        self.input_engine2_save.set_default("userbrain.npz")
-
-        # -------- Tlačítka --------
+        self.input_map = field(67, "map_name", "DefaultRace")
+        self.input_time_limit = field(128, "time_limit_s", str(DEFAULT_LIMIT))
+        self.input_engine1 = field(218, "Třída agenta")
+        self.input_engine1_save = field(256, "Soubor .npz")
+        self.input_engine2 = field(348, "Třída agenta")
+        self.input_engine2_save = field(386, "Soubor .npz")
+        self.pairs = [(self.input_engine1, self.input_engine1_save),
+                      (self.input_engine2, self.input_engine2_save)]
+        self.inputs = [self.input_map, self.input_time_limit, *self.pairs[0], *self.pairs[1]]
         self.buttons = [
-            Button(
-                (WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT, 0 + TILESIZE * 3),
-                (MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT),
-                "LOAD MAP",
-                self.font,
-                _LoadMapButton(self)
-            ),
-            Button(
-                (WIDTH - MAP_MENUSIZE + MAP_BUTTON_IDENT, 0 + TILESIZE * 4),
-                (MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT),
-                "START DUEL",
-                self.font,
-                _StartRaceButton(self)
-            )
+            Button((self.x, 439), (self.width, 40), "LOAD MAP", self.font, _Action(self.load_map)),
+            Button((self.x, 491), (self.width, 44), "START DUEL", self.font, _Action(self.start_race)),
         ]
+        for i, y in enumerate((180, 310)):
+            for step, dx, arrow in ((-1, 0, "<"), (1, self.width - 30, ">")):
+                choose = _Action(lambda i=i, step=step: self._choose(i, step))
+                self.buttons.append(Button((self.x + dx, y), (30, 30), arrow, self.font, choose))
 
-        # -------- Stav závodu --------
-        self.Blocks: Blocks | None = None
+        self.roster: list[Entry] = []
+        self.selected: list[Entry | None] = [None, None]
+        self.track = None
+        self.Blocks = None
+        self.start_pos = None
+        self.route: list[tuple[int, int]] = []
         self.cars_group = pygame.sprite.Group()
-        self.cars: list[AI_car] = []
-
-        self.race_active = False
-        self.race_time = 0.0
-        self.finished_count = 0
+        self.cars: list[DuelCar] = []
         self.results_lines: list[str] = []
+        self.error = ""
+        self.race_active = False
+        self.time_limit_s = float(DEFAULT_LIMIT)
+        self.restart()
 
-        # čáry start a cíl
-        self.kill_x: float | None = None
-        self.finish_x: float | None = None
-        self.start_pos: tuple[float, float] | None = None
+    def close(self) -> None:
+        """Ukončí procesy při návratu do menu, restartu i zavření okna."""
+        self.race_active = False
+        for car in self.cars:
+            if car.running:
+                self._register_finish(car, "STOP")
 
-        self.gate_y_top: float | None = None
-        self.gate_y_bottom: float | None = None
-
-        # Načti defaultní mapu
-        self.load_map()
+    def _reset_run(self) -> None:
+        self.close()
+        self.cars_group.empty()
+        self.cars.clear()
+        self.results_lines.clear()
+        self.race_time = 0.0
+        self.accumulated = 0.0
+        self.tick = self.ended_count = self.finished_count = 0
+        self.error = ""
 
     def restart(self) -> None:
-        """Resetuje duel, ale nechává načtenou mapu."""
-        self.active = True
-        self.cars_group.empty()
-        self.cars.clear()
-        self.race_active = False
-        self.race_time = 0.0
-        self.finished_count = 0
-        self.results_lines.clear()
-
-        if self.Blocks is None:
-            self.load_map()
-
-    def load_map(self) -> None:
-        """Načte mapu podle textinputu a připraví bloky a kontrolní čáry."""
-        name = self.input_map.get_text("DefaultRace")
-        map_file = self.scene_manager.resolve_map_path(name)
-
-        if not os.path.exists(map_file):
-            print(f"ERROR: mapa {map_file} neexistuje")
-            return
-
-        self.scene_manager.load_tmap(map_file)
-        AI_car.set_atlas(self.scene_manager.vehicles_atlas)
-
-        self.Blocks = Blocks(TILESIZE, 50, self.scene_manager.cur_tmap.grid, tilesides)
-        self.Blocks.constructBG()
-
-        self._init_start_and_gates()
-
-        print(f"Mapa pro duel načtena: {map_file}")
-
-    def _init_start_and_gates(self) -> None:
-        """Najde start tile road_dirt42 a určí souřadnice startu a bran."""
-        grid = self.scene_manager.cur_tmap.grid
-        start_x = None
-        start_y = None
-        start_row = None
-        start_col = None
-
-        for i, row in enumerate(grid):
-            for j, tile_name in enumerate(row):
-                if tile_name == "road_dirt42":
-                    start_x = j * TILESIZE + TILESIZE // 2
-                    start_y = i * TILESIZE + TILESIZE // 2
-                    start_row = i
-                    start_col = j
-                    break
-            if start_x is not None:
-                break
-
-        if start_x is None:
-            # fallback - stejné jako ve tréninku
-            start_x = TILESIZE * 4 + TILESIZE // 2
-            start_y = TILESIZE * 8 + TILESIZE // 2
-            print("VAROVÁNÍ: nenašel jsem start tile road_dirt42, používám fallback souřadnice")
-            # vezmeme řádek podle start_y
-            start_row = int(start_y // TILESIZE)
-
-        self.start_pos = (start_x, start_y)
-
-        # vertikální rozsah bran - jen v řádku start tile
-        self.gate_y_top = start_row * TILESIZE
-        self.gate_y_bottom = self.gate_y_top + TILESIZE
-
-        # AUTO MÁ ÚHEL 180°, TJ. JDE DOLEVA
-        # -> dopředu = menší x (vlevo)
-        # -> dozadu = větší x (vpravo)
-
-        offset = int(TILESIZE * 0.3)
-
-        # Cíl (zelená) před autem - vlevo od startu
-        self.finish_x = start_x + offset+30
-        # Kill brána za autem - vpravo od startu
-        self.kill_x = start_x + offset
-
-    def _load_brain(self, engine_class_name: str, save_file_name: str) -> AgentProtocol | None:
-        """Dynamicky načte třídu brainu a případně nahraje parametry z .npz."""
+        self.close()
+        self.load_map()
         try:
-            BrainClass = self.scene_manager.get_agent_class(engine_class_name)
-            if BrainClass is None:
-                raise ImportError(f"agent '{engine_class_name}' neni v registry")
-        except Exception as e:
-            print(f"ERROR: nelze nacist agenta {engine_class_name}: {e}")
-            return None
+            benchmark = getattr(self.scene_manager, "benchmark_scene", None)
+            entries = benchmark.roster() if benchmark else []
+            self.roster = [entry for entry in entries if not entry.error]
+        except ValueError as exc:
+            self.roster = []
+            if self.track is not None:
+                hint = ("Dvojice zadejte ručně nebo v Benchmarku vyberte UKÁZKY."
+                        if examples_available() else "Dvojice zadejte ručně nebo vyberte soupisku v Benchmarku.")
+                self._report(f"{exc} {hint}")
+        for i in range(2):
+            self._select(i, self.roster[i] if i < len(self.roster) else None)
 
-        brain = BrainClass()
+    def _report(self, message: str) -> None:
+        self.error = clean_text(message)
+        print(f"Souboj – {self.error}")
 
-        params_path = Path(PATH_SAVES) / save_file_name
+    def _select(self, i: int, entry: Entry | None) -> None:
+        self.selected[i] = entry
+        agent, save = self.pairs[i]
+        agent.set_default(entry.agent if entry else "")
+        save.set_default(entry.save if entry else "")
 
-        if params_path.is_file():
-            try:
-                params = np.load(params_path)
-                brain.set_parameters(params)
-                print(f"Načítám parametry z {params_path}")
-            except Exception as e:
-                print(f"VAROVÁNÍ: načtení parametrů z {params_path} selhalo: {e}")
-        else:
-            print(f"VAROVÁNÍ: soubor {params_path} neexistuje, používám náhodný mozek")
-
-        # tady si k mozku uložíme název souboru, odkud se vzal
-        brain._source_file = save_file_name
-
-        return brain
-
-    def start_race(self) -> None:
-        """Vytvoří dvě auta, načte mozky a spustí duel."""
-        if self.Blocks is None or self.start_pos is None:
-            print("ERROR: nejdřív načti mapu (LOAD MAP)")
+    def _choose(self, i: int, step: int) -> None:
+        if not self.roster:
+            self._report("Prázdná soupiska. Vyplňte jméno agenta a soubor .npz ručně.")
             return
+        selected = self.selected[i]
+        index = self.roster.index(selected) if selected else -1
+        self._select(i, self.roster[(index + step) % len(self.roster)])
+        self.error = ""
 
-        engine1_name = self.input_engine1.get_text("AIbrain_TeamName")
-        engine2_name = self.input_engine2.get_text("AIbrain_TeamName")
-        save1_name = self.input_engine1_save.get_text("userbrain.npz")
-        save2_name = self.input_engine2_save.get_text("userbrain.npz")
+    def _entry(self, i: int) -> Entry:
+        agent, save = (field.text.strip() for field in self.pairs[i])
+        if not agent or not save:
+            raise ValueError(f"Auto {i+1} potřebuje jméno agenta i soubor .npz.")
+        # Dva týmy mohou mít ve vlastních složkách stejně pojmenované soubory.
+        chosen = self.selected[i]
+        if chosen and (agent, save) == (chosen.agent, chosen.save):
+            return chosen
+        matches = [e for e in self.roster if (e.agent, e.save) == (agent, save)]
+        if len(matches) > 1:
+            raise ValueError(f"Auto {i+1} má více shod. Vyberte tým šipkami.")
+        return matches[0] if matches else Entry(agent=agent, save=save)
 
-        brain1 = self._load_brain(engine1_name, save1_name)
-        brain2 = self._load_brain(engine2_name, save2_name)
-
-        if brain1 is None or brain2 is None:
-            print("ERROR: alespoň jeden mozek se nepodařilo vytvořit")
-            return
-
-        self.cars_group.empty()
-        self.cars.clear()
-
+    def load_map(self) -> bool:
+        if self.race_active:
+            return False
+        self._reset_run()
+        try:
+            track = self.scene_manager.prepare_track(self.input_map.get_text("DefaultRace"))
+            route = lap_route(track.tmap.grid, FINISH_TILE)
+        except ValueError as exc:
+            self.track = self.Blocks = self.start_pos = None
+            self.route = []
+            self._report(str(exc))
+            return False
+        self.scene_manager.use_track(track)
+        self.track, self.Blocks, self.start_pos = track, track.blocks, track.start_pos
+        self.route = route
+        AI_car.set_atlas(self.scene_manager.vehicles_atlas)
         x, y = self.start_pos
+        self.gate_y_top = y - TILESIZE // 2
+        self.gate_y_bottom = self.gate_y_top + TILESIZE
+        # Auta jedou doleva. Po objetí okruhu přijíždějí zprava k zelené bráně.
+        self.kill_x = x + int(TILESIZE * 0.3)
+        self.finish_x = self.kill_x + 30
+        return True
 
-        # dvě auta vedle sebe na startu
-        car1 = AI_car(x, y - TILESIZE * 0.1, 10, 20, brain1)
-        car2 = AI_car(x, y + TILESIZE * 0.1, 10, 20, brain2)
+    def start_race(self) -> bool:
+        if self.race_active or not self.load_map():
+            return False
+        limit = self.input_time_limit.get_float() if self.input_time_limit.text.strip() else DEFAULT_LIMIT
+        if limit is None or not math.isfinite(limit) or limit <= 0:
+            self._report("Časový limit musí být kladné konečné číslo v sekundách.")
+            return False
 
-        for car in (car1, car2):
-            car.running = True
-            car.has_finished = False
-            car.finish_time = None
-            car.order = None
-            car.no = 0  # sem pak zapíšeme pořadí
+        pending = []
+        errors = []
+        for i in range(2):
+            try:
+                entry = self._entry(i)
+                brain = start_brain(entry, seed=42)
+                pending.append((entry, brain))
+            except (AgentError, ValueError) as exc:
+                agent, save = self.pairs[i]
+                errors.append(f"#{i+1} {agent.text} / {save.text} – {exc}")
+        if errors:
+            for _, brain in pending:
+                brain.close()
+            self._report("\n".join(errors))
+            return False
 
-            self.cars_group.add(car)
-            self.cars.append(car)
-
-        self.race_time = 0.0
-        self.finished_count = 0
-        self.results_lines.clear()
+        # Shodná fyzická poloha a úhel, rozestup mají jen popisky.
+        try:
+            self.cars = [DuelCar(self.start_pos, brain, i, entry)
+                         for i, (entry, brain) in enumerate(pending, 1)]
+        except (pygame.error, KeyError, RuntimeError) as exc:
+            for _, brain in pending:
+                brain.close()
+            self._report(f"Auta se nepodařilo připravit. {exc}")
+            return False
+        self.cars_group.add(*self.cars)
+        self.time_limit_s = float(limit)
         self.race_active = True
+        return True
 
-        print("Duel startuje")
+    def _register_finish(self, car: DuelCar, status: str) -> None:
+        """Příchod do cíle a ukončení jízdy mají dvě samostatná počítadla."""
+        if car.has_finished:
+            return
+        car.running = False
+        car.has_finished = True
+        car.status = status
+        car.brain.close()
+        self.ended_count += 1
+        if status == "FINISHED":
+            car.finish_time = self.race_time
+            self.finished_count += 1
+        else:
+            car.no = 0
+        if self.ended_count == len(self.cars):
+            self.race_active = False
+            self._build_results()
 
-    def _register_finish(self, car: AI_car) -> None:
-        """Nastaví pořadí, čas a uloží textový výsledek."""
-        if getattr(car, "has_finished", False):
+    def _build_results(self) -> None:
+        # Při dojezdu ve stejném kroku sdílejí oba závodníci první místo.
+        ordered = sorted(self.cars, key=lambda car: car.finish_time if car.finish_time is not None else math.inf)
+        time_format = finish_time_format(car.finish_time for car in ordered)
+        self.results_lines.clear()
+        for car in ordered:
+            if car.finish_time is not None:
+                car.order = 1 + sum(c.finish_time is not None and c.finish_time < car.finish_time for c in ordered)
+                car.no = 3 - car.order
+            self.results_lines.append(self._car_label(car, time_format))
+        print("Výsledky duelu", *self.results_lines, sep="\n")
+
+    @staticmethod
+    def _car_label(car: DuelCar, time_format: str) -> str:
+        time = f"  {car.finish_time:{time_format}} s" if car.finish_time is not None else ""
+        place = f"{car.order}." if car.order else "–"
+        return clean_text(f"{place}  #{car.number}  {car.entry.team}  ·  {STATUS[car.status]}{time}  ·  {car.entry.save}")
+
+    def _advance(self, car: DuelCar, step: float, keys) -> None:
+        prev_x = car.pos.x
+        try:
+            car.update(step, keys, self.Blocks)
+        except AgentError as exc:
+            car.error = clean_text(str(exc))
+            self._report("\n".join(f"#{c.number} {c.entry.team} – {c.error}" for c in self.cars if c.error))
+            self._register_finish(car, "ERROR")
             return
 
-        car.has_finished = True
-        self.finished_count += 1
-        car.order = self.finished_count
+        x, y = car.pos
+        width, height = self.Blocks.image.get_size()
+        if not (0 <= x < width and 0 <= y < height):
+            self._register_finish(car, "OUT")
+        elif pygame.sprite.spritecollideany(car, self.Blocks.sprites) is not None:
+            self._register_finish(car, "CRASH")
+        else:
+            tile = cell(car.pos)
+            if tile != car.previous:
+                previous = self.route[car.visited-1] if car.visited else cell(self.start_pos)
+                if (car.visited < len(self.route) and tile == self.route[car.visited]
+                        and previous == car.previous):
+                    car.visited += 1
+                car.previous = tile
+            if self.gate_y_top <= y < self.gate_y_bottom:
+                if prev_x < self.kill_x <= x:
+                    self._register_finish(car, "WRONG_WAY")
+                elif prev_x > self.finish_x >= x and car.visited == len(self.route):
+                    self._register_finish(car, "FINISHED")
 
-        # 1. místo -> 2, 2. místo -> 1 (podle vaší logiky s car.no)
-        car.no = 3 - self.finished_count
+    def update(self, dt: float, keys) -> None:
+        for field in self.inputs:
+            field.update(dt)
+        if not self.race_active:
+            return
+        # Stejný pevný krok jako při závodě celé třídy. Rychlost vykreslování
+        # určuje pouze počet přepočtů v jednom snímku.
+        self.accumulated += min(0.2, dt)
+        while self.race_active:
+            step = min(1 / STEPS_PER_SECOND, self.time_limit_s - self.race_time)
+            if self.accumulated + 1e-12 < step:
+                break
+            self.accumulated -= step
+            self._step(keys)
 
-        # jméno souboru, odkud pochází mozek
-        source_file = getattr(car.brain, "_source_file", "<random>")
-
-        # čas – pokud má car.finish_time, použijeme ho, jinak aktuální čas závodu
-        event_time = car.finish_time if car.finish_time is not None else self.race_time
-
-        # stav: dojel / nedojel
-        status = "DOJEL" if car.finish_time is not None else "NEDOJEL"
-
-        line = (
-            f"Brain: {car.brain.NAME} | "
-            f"soubor: {source_file} | "
-            f"čas: {event_time:.2f} s | "
-            f"stav: {status} | "
-            f"pořadí: {car.order}"
-        )
-
-        self.results_lines.append(line)
-
-        if self.finished_count == len(self.cars):
-            self.race_active = False
-            self._print_results_to_console()
-
-    def _print_results_to_console(self) -> None:
-        print("===== VÝSLEDKY DUELU =====")
-        for line in self.results_lines:
-            print(line)
-        print("==========================")
-
+    def _step(self, keys) -> None:
+        self.tick += 1
+        next_time = min(self.tick / STEPS_PER_SECOND, self.time_limit_s)
+        step = next_time - self.race_time
+        self.race_time = next_time
+        for car in self.cars:
+            if car.running:
+                self._advance(car, step, keys)
+        # Započteme i dojezd v posledním, případně zkráceném, kroku.
+        if self.race_time >= self.time_limit_s:
+            for car in self.cars:
+                if car.running:
+                    self._register_finish(car, "TIMEOUT")
 
     def draw(self, screen: pygame.Surface) -> None:
         screen.fill(BLACK)
-
-        # mapa
-        if self.scene_manager.cur_tmap is not None:
-            self.scene_manager.cur_tmap.draw(screen)
-
-        # bloky
-        if self.Blocks is not None:
+        if self.track is not None:
+            self.track.tmap.draw(screen)
             self.Blocks.draw(screen)
-
-        # start a cíl jako dvě krátké svislé čáry jen v jednom tile řádku
-        if (
-            self.kill_x is not None
-            and self.finish_x is not None
-            and self.gate_y_top is not None
-            and self.gate_y_bottom is not None
-        ):
-            pygame.draw.line(
-                screen,
-                (255, 0, 0),
-                (self.kill_x, self.gate_y_top),
-                (self.kill_x, self.gate_y_bottom),
-                2,
-            )
-            pygame.draw.line(
-                screen,
-                (0, 255, 0),
-                (self.finish_x, self.gate_y_top),
-                (self.finish_x, self.gate_y_bottom),
-                2,
-            )
-
-        # auta
+            for x, color in ((self.kill_x, (255, 62, 62)), (self.finish_x, (16, 255, 105))):
+                pygame.draw.line(screen, color, (x, self.gate_y_top), (x, self.gate_y_bottom), 3)
         self.cars_group.draw(screen)
+        for car in self.cars:
+            x, y = car.rect.center
+            badge = self.font_small.render(str(car.number), True, BLACK)
+            center = (x, y + (-17 if car.number == 1 else 17))
+            pygame.draw.circle(screen, COLORS[car.number - 1], center, 10)
+            screen.blit(badge, badge.get_rect(center=center))
 
-        # UI
-        for inp in (
-            self.input_map,
-            self.input_engine1, self.input_engine1_save,
-            self.input_engine2, self.input_engine2_save
-        ):
-            inp.draw(screen)
+        pygame.draw.rect(screen, (19, 26, 39), (self.side, 0, MAP_MENUSIZE, HEIGHT))
 
+        def label(text, x, y, color=WHITE, font=None):
+            screen.blit((font or self.font_small).render(text, True, color), (x, y))
+
+        label("Souboj", self.x, 13, font=self.font)
+        label("Trať", self.x, 45)
+        label("Limit v sekundách", self.x, 106)
+        for i, y in enumerate((180, 310)):
+            try:
+                team = self._entry(i).team
+            except ValueError:
+                team = "Vyberte tým"
+            title = clean_text(f"#{i+1}  {team[:80]}")
+            while title and self.font_small.size(title)[0] > self.width - 70:
+                title = title[:-1]
+            label(title, self.x+36, y+8, COLORS[i])
+        for field in self.inputs:
+            field.draw(screen)
         for button in self.buttons:
             button.draw(screen)
 
-        # čas
         if self.race_active:
-            txt = f"t = {self.race_time:.2f} s"
+            label(f"{self.race_time:.2f} / {self.time_limit_s:g} s", self.x, 561, font=self.font)
+            for i, car in enumerate(self.cars):
+                label(f"#{car.number}  {STATUS[car.status]}", self.x, 596 + 26*i, COLORS[i])
+        elif self.results_lines:
+            if not self.finished_count:
+                title = "Bez vítěze"
+            elif all(car.order == 1 for car in self.cars):
+                title = "Remíza"
+            else:
+                winner = next(c for c in self.cars if c.order == 1)
+                title = f"Vítěz je #{winner.number}"
+            label(title, self.x, 561, font=self.font)
         else:
-            txt = "Zmáčkni START DUEL pro nový souboj"
+            label("Šipkami vyberte tým", self.x, 559)
+            label("nebo zadejte třídu a .npz.", self.x, 582)
+        label("Esc   Zpět do menu", self.x, HEIGHT - 36, (175, 193, 214))
 
-        surf = self.font.render(txt, True, WHITE)
-        screen.blit(surf, (20, 20))
-
-        # výsledky
-        y = 60
-        for line in self.results_lines:
-            s = self.font_small.render(line, True, WHITE)
-            screen.blit(s, (20, y))
-            y += self.font_small.get_linesize()
-
-    def update(self, dt: float, keys) -> None:
-        # text input
-        for inp in (
-            self.input_map,
-            self.input_engine1, self.input_engine1_save,
-            self.input_engine2, self.input_engine2_save
-        ):
-            inp.update(dt)
-
-        if not self.race_active:
-            return
-
-        self.race_time += dt
-
-        for car in self.cars:
-            if not car.running:
-                continue
-
-            prev_x = car.pos.x
-            prev_y = car.pos.y
-
-            car.update(dt, keys, self.Blocks)
-
-            # náraz do zdi
-            hit = pygame.sprite.spritecollideany(car, self.Blocks.sprites)
-            if hit is not None:
-                car.running = False
-                car.finish_time = None
-                self._register_finish(car)
-                continue
-
-            # brány platí jen v daném vertikálním rozsahu (9. řádek = řádek startu)
-            in_gate_row = (
-                    self.gate_y_top is not None
-                    and self.gate_y_bottom is not None
-                    and self.gate_y_top <= car.pos.y <= self.gate_y_bottom
-            )
-
-            if in_gate_row:
-                # KILL BRÁNA – za autem (vpravo od startu)
-                # pokud auto jede dozadu (x roste) a překročí čáru zleva doprava
-                if (
-                        self.kill_x is not None
-                        and prev_x < self.kill_x <= car.pos.x
-                ):
-                    car.running = False
-                    car.finish_time = None
-                    self._register_finish(car)
-                    continue
-
-                # CÍLOVÁ BRÁNA – před autem (vlevo od startu)
-                # pokud auto jede dopředu (x klesá) a překročí čáru zprava doleva
-                if (
-                        self.finish_x is not None
-                        and prev_x > self.finish_x >= car.pos.x
-                ):
-                    car.running = False
-                    car.finish_time = self.race_time
-                    self._register_finish(car)
-                    continue
-
-        # pokud se závod ještě tváří aktivní, ale všechna auta stojí, ukonči
-        if self.race_active and all((not c.running) for c in self.cars):
-            self.race_active = False
+        lines = [part for line in self.results_lines for part in textwrap.wrap(line, width=70)]
+        result_count = len(lines)
+        for message in self.error.splitlines():
+            lines.extend(textwrap.wrap(message, width=70))
+        if lines:
+            pygame.draw.rect(screen, (19, 26, 39), (10, 10, self.side-20, 14+24*len(lines)), border_radius=5)
+            for i, text in enumerate(lines):
+                label(text, 20, 17+24*i, WHITE if i < result_count else (255, 168, 130))
 
     def event(self, event: pygame.event.Event) -> None:
-        # ESC - zpět do menu
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.close()
             self.scene_manager.set_menu()
-
-        if event.type == pygame.MOUSEBUTTONDOWN:
-            x, y = event.pos
-            self.check_mouse_click(x, y)
-
+            return
+        if self.race_active:
+            return
+        for field in self.inputs:
+            field.handle_event(event)
         for button in self.buttons:
             button.handle_event(event)
-
-        for inp in (
-            self.input_map,
-            self.input_engine1, self.input_engine1_save,
-            self.input_engine2, self.input_engine2_save
-        ):
-            inp.handle_event(event)
-
-    def check_mouse_click(self, x: int, y: int) -> None:
-        # zatím nic speciálního
-        pass
 
     def is_active(self) -> bool:
         return self.active
 
     def reset(self) -> None:
-        pass
+        self._reset_run()

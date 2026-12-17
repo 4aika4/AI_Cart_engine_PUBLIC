@@ -29,6 +29,9 @@ class TrainingLogger:
         "max_time_s",
         "save_as",
         "load_from",
+        "wrong_way_count",
+        "out_count",
+        "max_laps",
     ]
 
     def __init__(
@@ -59,16 +62,18 @@ class TrainingLogger:
             self._safe_name(Path(self.map_name).stem, "map"),
             self._safe_name(Path(self.save_as).stem, "save"),
         ]
-        self.run_id = "_".join(part for part in run_parts if part)
-        self.csv_path = self.log_dir / f"{self.run_id}.csv"
-        self.plot_path = self.plot_dir / f"{self.run_id}.png"
+        stem = "_".join(part for part in run_parts if part)
+        self.run_id = stem
+        self.csv_path = self.log_dir / f"{stem}.csv"
+        self.plot_path = self.plot_dir / f"{stem}.png"
         self.rows: list[dict[str, Any]] = []
         self.csv_enabled = True
         self._matplotlib_warning_printed = False
         self._plot_error_printed = False
 
         self._prepare_csv()
-        print(f"Training CSV log: {self.csv_path}")
+        if self.csv_enabled:
+            print(f"Training CSV log: {self.csv_path}")
         if self.plot_every > 0:
             print(f"Training PNG graf: {self.plot_path} (kazdych {self.plot_every} generaci)")
         else:
@@ -79,7 +84,7 @@ class TrainingLogger:
         text = str(text or "").strip() or default
         text = re.sub(r"[^A-Za-z0-9_.-]+", "_", text)
         text = text.strip("._-")
-        return (text or default)[:80]
+        return (text or default)[:60]
 
     @staticmethod
     def _as_float(value: Any, default: float = 0.0) -> float:
@@ -98,7 +103,15 @@ class TrainingLogger:
     def _prepare_csv(self) -> None:
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)
-            with self.csv_path.open("w", newline="", encoding="utf-8") as f:
+            # Nezakládat záznam na místě staršího experimentu.
+            stem = self.run_id
+            n = 1
+            while self.csv_path.exists() or self.plot_path.exists():
+                self.run_id = f"{stem}_{n}"
+                self.csv_path = self.log_dir / f"{self.run_id}.csv"
+                self.plot_path = self.plot_dir / f"{self.run_id}.png"
+                n += 1
+            with self.csv_path.open("x", newline="", encoding="utf-8") as f:
                 writer = csv.DictWriter(f, fieldnames=self.FIELDNAMES)
                 writer.writeheader()
         except Exception as exc:
@@ -202,4 +215,7 @@ class TrainingLogger:
             "max_time_s": round(self._as_float(stats.get("max_time")), 6),
             "save_as": self.save_as,
             "load_from": self.load_from,
+            "wrong_way_count": self._as_int(stats.get("wrong_way_count")),
+            "out_count": self._as_int(stats.get("out_count")),
+            "max_laps": stats.get("max_laps"),
         }
