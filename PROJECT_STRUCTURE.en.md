@@ -16,6 +16,7 @@ Students train an agent and submit two files, the Python source and their chosen
 | `students/results/` | Benchmark result CSVs, generation logs in `training_logs/` and optional charts in `training_plots/`. |
 | `Brain_template/` | Contains only the [AIbrain_TeamName template](Brain_template/AIbrain_TeamName.py), which demonstrates the agent interface. |
 | `DefaultSettings/` | The preset circuit `DefaultRace.csv` and the blank map with a start tile `DefaultReset.csv`. |
+| `PPT/` | Three PDF slide decks in Czech on evolutionary training, driving algorithms and building an AI Cart agent. |
 
 A fresh copy offers two classes. The default [AIbrain_linear](students/agents/AIbrain_linear.py) steers using sensor readings. To build your own agent, copy the `AIbrain_TeamName` template to `students/agents/MujMozek.py`, rename the class and constructor call to `MujMozek` and add your algorithm. Restart the game after editing the code.
 
@@ -25,7 +26,7 @@ Students can change their driving algorithm by editing their own agent. Changes 
 
 ## From startup to driving
 
-1. [main.py](main.py) starts Pygame, loads artwork from `assets/racing-pack/` with `core/TextureAtlas.py` and prepares a map for the editor. [constants.py](constants.py) defines dimensions, tile names, speeds and ray angles.
+1. [main.py](main.py) imports `pygame` from the recommended `pygame-ce` package, loads artwork from `assets/racing-pack/` with `core/TextureAtlas.py` and prepares a map for the editor. [constants.py](constants.py) defines dimensions, tile names, speeds and ray angles.
 2. [AgentRegistry](core/AgentRegistry.py) lists files on startup. It searches `students/agents/` before `Brain_template/` and selects `AIbrain_linear` by default when available. Choosing **Trénuj** imports the selected class in the game process and checks the required methods. On failure the menu shows the reason and keeps the entered name for correction.
 3. [SceneManager](scenes/SceneManager.py) routes events, updates and drawing to the active scene. [MenuScene](scenes/MenuScene.py) uses the **Mapa** (Map) field for manual driving and training. A blank field selects `DefaultRace`. Only training uses the **Agent** field. The `UI/` directory holds buttons, text fields and the editor grid.
 4. During training, duels and class races, [AI_car](my_sprites/AI_car.py) passes position and speed to `passcardata` and calls `decide` with nine ray distances. The first four outputs control acceleration, braking, left and right. Values above 0.5 trigger the corresponding action. After moving, the car updates its rays and calls `calculate_score`.

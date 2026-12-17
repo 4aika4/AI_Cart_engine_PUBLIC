@@ -4,24 +4,38 @@ Karel Šafr, PhD · [Česky](README.md) · [Student guide](STUDENT_GUIDE.en.md) 
 
 Teach your car to complete a lap. Try the [linear agent](students/agents/AIbrain_linear.py) first, then build your own from the [template](Brain_template/AIbrain_TeamName.py). Both start with random parameters. Training creates your first weights file. The game interface is in Czech.
 
+**Lecture slides** · The `PPT/` folder contains three PDFs in Czech. Start with [Evolutionary training](PPT/01_Evolucni_trenink.pdf), then explore [How to design a driving algorithm](PPT/02_Metody_rizeni.pdf). Follow [Your own AI Cart agent](PPT/03_Pruvodce_AI_Cart.pdf) as you work on the project.
+
 ## Installation
 
-Extract the entire ZIP into a writable folder and open a terminal beside `main.py`. We recommend Python 3.12. On macOS and Linux, check the version with `python3 --version`. If you have multiple versions, you can use `python3.12` in the first command.
+Clone [AI_Cart_engine_PUBLIC](https://github.com/karelsafr/AI_Cart_engine_PUBLIC) for the game code and slides. Run these commands in a writable folder.
+
+```bash
+git clone https://github.com/karelsafr/AI_Cart_engine_PUBLIC
+cd AI_Cart_engine_PUBLIC
+```
+
+If Git is unavailable, extract the student ZIP and open a terminal in the folder containing `main.py`.
+
+We recommend Python 3.12. On macOS and Linux, check the version with `python3 --version`. If you have multiple versions, you can use `python3.12` when creating the virtual environment.
+
+For AI Cart we recommend **`pygame-ce`** ([Pygame Community Edition](https://pyga.me/docs/index.html)). The game uses its support for copying and pasting text. Keep writing `import pygame` in Python. The original `pygame` package uses the same module name, so install only one of the two packages per environment.
+
+**Already using the original `pygame` in `.venv`?** To try the new installation, replace `.venv` in every command with a fresh name such as `.venv-ce`. This leaves your existing environment intact.
 
 **First run on macOS or Linux**
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install pygame numpy
-python main.py
+.venv/bin/python -m pip install pygame-ce numpy
+.venv/bin/python main.py
 ```
 
 **First run on Windows in PowerShell**
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pygame numpy
+.\.venv\Scripts\python.exe -m pip install pygame-ce numpy
 .\.venv\Scripts\python.exe main.py
 ```
 
@@ -30,6 +44,7 @@ py -3.12 -m venv .venv
 | Task | macOS and Linux | Windows in PowerShell |
 |---|---|---|
 | Run the game | `.venv/bin/python main.py` | `.\.venv\Scripts\python.exe main.py` |
+| Check the installed version | `.venv/bin/python -m pip show pygame-ce` | `.\.venv\Scripts\python.exe -m pip show pygame-ce` |
 | Add training plots | `.venv/bin/python -m pip install matplotlib` | `.\.venv\Scripts\python.exe -m pip install matplotlib` |
 
 Plots are optional. The game and CSV logging work without Matplotlib. For a first check, select **Hraj** (Play) on `DefaultRace`. Use the up arrow to accelerate, **R** to restart after a crash and **Esc** to return to the menu.
@@ -50,11 +65,11 @@ Use **Mapa** to create a track and save it under a new name. In the main menu en
 
 Copy `Brain_template/AIbrain_TeamName.py` to `students/agents/MujMozek.py`. Replace every occurrence of `AIbrain_TeamName` in the copy with `MujMozek`. The filename stem must match the class name exactly, including case. Restart the game and enter the new name in **Agent**. The [agent interface](AGENT_INTERFACE.en.md) covers sensors, actions, scoring and storing your own parameters.
 
-[Submit one Python file and one matching NPZ together](STUDENT_GUIDE.en.md#how-to-submit-the-two-files). For example, team Novak submits `MujMozek.py` and `pokus_07.npz`. Choose any suitable NPZ filename. Test the exact pair in Benchmark with `MujMozek:pokus_07.npz` before submitting it. Another model with matching shapes may also pass the check.
+By **16:30**, each team must [submit one tested pair](STUDENT_GUIDE.en.md#how-to-submit-the-two-files) to [AI_Cart_Submissions](https://github.com/karelsafr/AI_Cart_Submissions). Include one `.py` file and its matching `.npz` file. For example, team Novak submits `MujMozek.py` and `pokus_07.npz`. Choose any suitable NPZ filename. Test the exact pair in Benchmark with `MujMozek:pokus_07.npz` before submitting it. Another model with matching shapes may also pass the check.
 
 ## Class race
 
-Place each team's two extracted files directly in [its own folder](students/submissions/README.md#english) under `students/submissions/`. **TŘÍDA** (class) starts empty.
+For the race, the instructor copies each team's two files from GitHub to [its own local folder](students/submissions/README.md#english) under `students/submissions/`. **TŘÍDA** (class) starts empty.
 
 ```text
 students/submissions/

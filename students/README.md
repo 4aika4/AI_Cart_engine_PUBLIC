@@ -53,10 +53,12 @@ Na uzavřené trati **Trénuj** dovolí více kol během jedné generace. Zelen�
 
 Chcete-li odevzdat rekordmana, po doběhu tréninku `MujMozek` přepište pole `save_as` na `pokus_07` a stiskněte **SAVE BEST**. Ověřte skutečné jméno uloženého souboru.
 
-Odevzdejte **jeden soubor Pythonu a jeden NPZ ze stejného projektu**. Například k `students/agents/MujMozek.py` s třídou `MujMozek` vyberte vlastní `students/saves/pokus_07.npz`. Po restartu hry zadejte do pole **Agent** název `MujMozek`, zvolte **Trénuj**, do `load_from` napište `pokus_07.npz` a stiskněte **LOAD**. Odevzdejte právě tuto vyzkoušenou dvojici. Pokud ji posíláte jako ZIP, vložte oba soubory přímo do něj.
+Na workshopu odevzdejte za tým do repozitáře [AI_Cart_Submissions](https://github.com/karelsafr/AI_Cart_Submissions) **nejpozději v 16:30** jeden soubor `.py` a jeden odpovídající `.npz`. Před odevzdáním je vyzkoušejte společně.
+
+Například k `students/agents/MujMozek.py` s třídou `MujMozek` vyberte vlastní `students/saves/pokus_07.npz`. Po restartu hry zadejte do pole **Agent** název `MujMozek`, zvolte **Trénuj**, do `load_from` napište `pokus_07.npz` a stiskněte **LOAD**. Pro závod vyučující uloží dvojici do místní složky týmu.
 
 ```text
-Novak.zip
+students/submissions/Novak/
 ├── MujMozek.py
 └── pokus_07.npz
 ```

@@ -8,7 +8,7 @@ Your goal is to design a controller for a racing car. You can use rules, a neura
 
 ## 1. Getting started
 
-Follow the [installation instructions](README.en.md#installation) to set up Python, Pygame and NumPy. For later sessions, run one command from the folder containing `main.py`.
+Follow the [installation instructions](README.en.md#installation) to set up Python, `pygame-ce` and NumPy. Keep `import pygame` in your code. Do not install `pygame` alongside `pygame-ce`. For later sessions, run one command from the folder containing `main.py`.
 
 - macOS and Linux · `.venv/bin/python main.py`
 - Windows in PowerShell · `.\.venv\Scripts\python.exe main.py`
@@ -152,7 +152,9 @@ A blank **Uložit jako** field generates a unique name. Automatic saving picks a
 
 ### How to submit the two files
 
-Suppose your team is `Novak`. Copy only `students/agents/MujMozek.py` and `students/saves/pokus_07.npz` to an empty `Novak/` folder. Submit this pair. If your instructor asks for a ZIP file, select **both files inside the folder** and compress them together. Both files should be visible immediately when the ZIP opens.
+For the workshop, submit **one tested pair per team** to [AI_Cart_Submissions](https://github.com/karelsafr/AI_Cart_Submissions) by **16:30**. Include one `.py` file and its matching `.npz` file.
+
+For example, team `Novak` chooses `students/agents/MujMozek.py` and `students/saves/pokus_07.npz`. The instructor stores them in this local folder for the race.
 
 ```text
 Novak/
@@ -180,7 +182,7 @@ students/submissions/
 
 ## 5. Class races and duels
 
-**Benchmark** lets the whole class race together. Each team gets its own folder under `students/submissions/<team>/`. Different teams can therefore use identical class names and parameter filenames. You can change `NAME` during evolution. Results identify your team by its stable folder name or roster entry.
+**Benchmark** lets the whole class race together. The instructor prepares a local folder `students/submissions/<team>/` for each team. Different teams can therefore use identical class names and parameter filenames. You can change `NAME` during evolution. Results identify your team by its stable folder name or roster entry.
 
 - **TŘÍDA** (Class) sets **Soupiska** (Roster) to `trida`. The game expects a separate folder for each team under `students/submissions/`. Place the two files inside that folder. A fresh copy contains only instructions there, so the first class roster is empty.
 - To compare both of your local models after saving them, clear **Soupiska** and paste `AIbrain_linear:moje_vahy.npz|MujMozek:pokus_07.npz` into **Ručně**.

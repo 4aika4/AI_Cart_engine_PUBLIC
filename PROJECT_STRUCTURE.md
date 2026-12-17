@@ -16,6 +16,7 @@ Student trénuje jednu třídu agenta a odevzdá její zdrojový soubor a zvolen
 | `students/results/` | Benchmark zapisuje výsledky do CSV. Trénink ukládá přehledy generací do `training_logs/` a volitelné grafy do `training_plots/`. |
 | `Brain_template/` | Obsahuje pouze [šablonu AIbrain_TeamName](Brain_template/AIbrain_TeamName.py), která ukazuje rozhraní mozku. |
 | `DefaultSettings/` | Výchozí okruh `DefaultRace.csv` a prázdná mapa se startem `DefaultReset.csv`. |
+| `PPT/` | Tři prezentace v PDF o evolučním tréninku, řízení auta a tvorbě vlastního agenta. |
 
 V nové instalaci si můžete vybrat ze dvou tříd. Výchozí [AIbrain_linear](students/agents/AIbrain_linear.py) řídí auto podle senzorů. Pro vlastní řešení zkopírujte šablonu `AIbrain_TeamName` do `students/agents/MujMozek.py`, přejmenujte třídu i volání konstruktoru na `MujMozek` a doplňte algoritmus. Po změně kódu hru restartujte.
 
@@ -25,7 +26,7 @@ Ke změně studentského algoritmu stačí upravit daného agenta. Změny fyziky
 
 ## Od spuštění po první jízdu
 
-1. [main.py](main.py) spustí Pygame, načte obrázky z `assets/racing-pack/` přes `core/TextureAtlas.py` a připraví mapu pro editor. Rozměry, názvy dlaždic, rychlosti a úhly paprsků určuje [constants.py](constants.py).
+1. [main.py](main.py) načte modul `pygame` z doporučeného balíčku `pygame-ce`, načte obrázky z `assets/racing-pack/` přes `core/TextureAtlas.py` a připraví mapu pro editor. Rozměry, názvy dlaždic, rychlosti a úhly paprsků určuje [constants.py](constants.py).
 2. [AgentRegistry](core/AgentRegistry.py) při startu pouze sestaví seznam souborů. V `students/agents/` hledá dříve než v `Brain_template/`. Pokud je k dispozici `AIbrain_linear`, nabídne jej jako výchozí. Až volba **Trénuj** importuje vybranou třídu do procesu hry a zkontroluje její metody. Případnou chybu ukáže menu a ponechá zadaný název k opravě.
 3. [SceneManager](scenes/SceneManager.py) předává aktivní scéně události, aktualizaci a vykreslení. [MenuScene](scenes/MenuScene.py) používá pole **Mapa** pro ruční jízdu a trénink. Prázdné pole znamená `DefaultRace`. Pole **Agent** využívá pouze trénink. Tlačítka, textová pole a mřížka jsou v `UI/`.
 4. V tréninku, souboji a benchmarku [AI_car](my_sprites/AI_car.py) předává polohu a rychlost metodě `passcardata`, volá `decide` s devíti vzdálenostmi a čte plyn, brzdu, zatáčení vlevo a vpravo. Hodnota nad 0,5 aktivuje příslušnou akci. Po pohybu aktualizuje paprsky a volá `calculate_score`.

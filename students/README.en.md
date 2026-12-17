@@ -53,10 +53,12 @@ On a closed circuit, **Trénuj** lets cars complete multiple laps per generation
 
 To submit the best model, wait for `MujMozek` training to finish, replace the contents of `save_as` with `pokus_07` and press **SAVE BEST**. Check the actual filename.
 
-Submit **one Python file and one NPZ from the same project**. For example, pair `students/agents/MujMozek.py` containing the class `MujMozek` with your own `students/saves/pokus_07.npz`. Restart the game, enter `MujMozek` in **Agent**, select **Trénuj**, enter `pokus_07.npz` in `load_from` and press **LOAD**. Submit the exact pair you tested. If sending a ZIP, put both files at the top level.
+For the workshop, submit **one tested pair per team** to [AI_Cart_Submissions](https://github.com/karelsafr/AI_Cart_Submissions) by **16:30**. Include one `.py` file and its matching `.npz` file.
+
+For example, pair `students/agents/MujMozek.py` containing the class `MujMozek` with your own `students/saves/pokus_07.npz`. Restart the game, enter `MujMozek` in **Agent**, select **Trénuj**, enter `pokus_07.npz` in `load_from` and press **LOAD**. For the race, the instructor stores the pair in a local team folder.
 
 ```text
-Novak.zip
+students/submissions/Novak/
 ├── MujMozek.py
 └── pokus_07.npz
 ```

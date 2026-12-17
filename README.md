@@ -4,24 +4,38 @@ Karel Šafr, PhD · [English](README.en.md) · [Návod pro studenty](STUDENT_GUI
 
 Naučte auto projet okruh. Nejdřív si vyzkoušejte funkční [lineární mozek](students/agents/AIbrain_linear.py), potom si ze [šablony](Brain_template/AIbrain_TeamName.py) vytvořte vlastní. Oba mozky začínají s náhodnými parametry. První soubor s vahami získáte tréninkem.
 
+**Prezentace** · Ve složce `PPT/` najdete tři PDF. Začněte [Evolučním tréninkem](PPT/01_Evolucni_trenink.pdf) a pokračujte prezentací [Jak navrhnout řízení auta](PPT/02_Metody_rizeni.pdf). Při práci na projektu vám pomůže průvodce [Vlastní agent v AI Cart](PPT/03_Pruvodce_AI_Cart.pdf).
+
 ## Spuštění
 
-Rozbalte celý ZIP do složky, kam můžete zapisovat. Otevřete terminál ve složce s `main.py`. Doporučujeme Python 3.12. Na macOS a Linuxu ověřte verzi příkazem `python3 --version`. Pokud máte více verzí, můžete v prvním příkazu použít přímo `python3.12`.
+Kód hry a prezentace si naklonujte z repozitáře [AI_Cart_engine_PUBLIC](https://github.com/karelsafr/AI_Cart_engine_PUBLIC). V terminálu přejděte do složky, kam můžete zapisovat, a spusťte oba příkazy.
+
+```bash
+git clone https://github.com/karelsafr/AI_Cart_engine_PUBLIC
+cd AI_Cart_engine_PUBLIC
+```
+
+Pokud nemáte Git, rozbalte studentský ZIP a otevřete terminál ve složce s `main.py`.
+
+Doporučujeme Python 3.12. Na macOS a Linuxu ověřte verzi příkazem `python3 --version`. Pokud máte více verzí, můžete při vytváření virtuálního prostředí použít přímo `python3.12`.
+
+Pro AI Cart doporučujeme **`pygame-ce`** ([Pygame Community Edition](https://pyga.me/docs/index.html)). Hra využívá například jeho podporu kopírování a vkládání textu. V Pythonu dál pište `import pygame`. Původní balíček `pygame` používá stejný název modulu, proto oba balíčky neinstalujte do jednoho prostředí.
+
+**Máte už v `.venv` původní `pygame`?** Pro vyzkoušení nové instalace použijte ve všech příkazech místo `.venv` nový název, třeba `.venv-ce`. Původní prostředí tak zůstane beze změny.
 
 **První spuštění na macOS nebo Linuxu**
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install pygame numpy
-python main.py
+.venv/bin/python -m pip install pygame-ce numpy
+.venv/bin/python main.py
 ```
 
 **První spuštění na Windows v PowerShellu**
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pygame numpy
+.\.venv\Scripts\python.exe -m pip install pygame-ce numpy
 .\.venv\Scripts\python.exe main.py
 ```
 
@@ -30,6 +44,7 @@ py -3.12 -m venv .venv
 | Úkol | macOS a Linux | Windows v PowerShellu |
 |---|---|---|
 | Spustit hru | `.venv/bin/python main.py` | `.\.venv\Scripts\python.exe main.py` |
+| Ověřit nainstalovanou verzi | `.venv/bin/python -m pip show pygame-ce` | `.\.venv\Scripts\python.exe -m pip show pygame-ce` |
 | Doplnit grafy tréninku | `.venv/bin/python -m pip install matplotlib` | `.\.venv\Scripts\python.exe -m pip install matplotlib` |
 
 Grafy jsou volitelné. Hra i zápis výsledků do CSV fungují bez Matplotlibu. První spuštění ověříte přes **Hraj** na mapě `DefaultRace`. Šipkou nahoru se rozjedete, po nárazu vás **R** vrátí na start a **Esc** do menu.
@@ -50,11 +65,11 @@ V režimu **Mapa** si vytvořte vlastní trať a uložte ji pod novým jménem. 
 
 Zkopírujte `Brain_template/AIbrain_TeamName.py` do `students/agents/MujMozek.py`. V kopii nahraďte všechny výskyty `AIbrain_TeamName` názvem `MujMozek`. Název souboru bez přípony musí přesně odpovídat názvu třídy včetně velikosti písmen. Po restartu hry zvolte v poli **Agent** nový název. [Rozhraní mozku](AGENT_INTERFACE.md) popisuje senzory, řízení, skóre a ukládání vlastních parametrů.
 
-[Odevzdejte společně](STUDENT_GUIDE.md#jak-odevzdat-oba-soubory) jeden soubor `.py` a jeden odpovídající `.npz`. Například tým Novak odevzdá `MujMozek.py` a `pokus_07.npz`. Název NPZ si volíte sami. Před předáním vyzkoušejte přesně tuto dvojici v Benchmarku pomocí `MujMozek:pokus_07.npz`. Jiný model se stejnými rozměry může kontrolou projít i při záměně.
+Nejpozději v **16:30** [odevzdejte za tým](STUDENT_GUIDE.md#jak-odevzdat-oba-soubory) do repozitáře [AI_Cart_Submissions](https://github.com/karelsafr/AI_Cart_Submissions) jeden soubor `.py` a jeden odpovídající `.npz`. Například tým Novak odevzdá `MujMozek.py` a `pokus_07.npz`. Název NPZ si volíte sami. Před předáním vyzkoušejte přesně tuto dvojici v Benchmarku pomocí `MujMozek:pokus_07.npz`. Jiný model se stejnými rozměry může kontrolou projít i při záměně.
 
 ## Závod třídy
 
-Každý tým má [vlastní složku](students/submissions/README.md) přímo v `students/submissions/`. Dvojici souborů rozbalte přímo do ní. V nové instalaci je soupiska **TŘÍDA** prázdná.
+Pro závod vyučující zkopíruje oba soubory každého týmu z GitHubu do [samostatné místní složky](students/submissions/README.md) v `students/submissions/`. V nové instalaci je soupiska **TŘÍDA** prázdná.
 
 ```text
 students/submissions/

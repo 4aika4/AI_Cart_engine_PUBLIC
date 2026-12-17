@@ -8,7 +8,7 @@ Vaším cílem je navrhnout řízení závodního auta. O tom, zda budete použ�
 
 ## 1. První spuštění
 
-Podle [instalačního návodu](README.md#spuštění) připravte Python, Pygame a NumPy. Příště stačí ve složce s `main.py` spustit jeden příkaz.
+Podle [instalačního návodu](README.md#spuštění) připravte Python, `pygame-ce` a NumPy. V kódu ponechte `import pygame`. Do stejného prostředí už balíček `pygame` nepřidávejte. Příště stačí ve složce s `main.py` spustit jeden příkaz.
 
 - macOS a Linux · `.venv/bin/python main.py`
 - Windows v PowerShellu · `.\.venv\Scripts\python.exe main.py`
@@ -152,7 +152,9 @@ Když pole **Uložit jako** necháte prázdné, hra vytvoří jedinečné jméno
 
 ### Jak odevzdat oba soubory
 
-Jste tým `Novak`. Do prázdné složky `Novak/` zkopírujte pouze `students/agents/MujMozek.py` a `students/saves/pokus_07.npz`. Odevzdejte tuto dvojici. Pokud vyučující požaduje ZIP, označte **oba soubory uvnitř složky** a zkomprimujte je společně. Po otevření ZIPu mají být oba soubory hned vidět.
+Na workshopu odevzdejte za tým do repozitáře [AI_Cart_Submissions](https://github.com/karelsafr/AI_Cart_Submissions) **nejpozději v 16:30** jeden soubor `.py` a jeden odpovídající `.npz`. Před odevzdáním je vyzkoušejte společně.
+
+Například tým `Novak` vybere `students/agents/MujMozek.py` a `students/saves/pokus_07.npz`. Vyučující je pro závod uloží do této místní složky.
 
 ```text
 Novak/
@@ -180,7 +182,7 @@ students/submissions/
 
 ## 5. Závod a souboj
 
-**Benchmark** je společná jízda celé třídy. Každý tým dostane vlastní složku `students/submissions/<tým>/`. Název souboru s koeficienty i třídy se proto u různých týmů může shodovat. Vlastní `NAME` můžete měnit při evoluci. Ve výsledcích se používá stálé označení týmu ze složky nebo ze soupisky.
+**Benchmark** je společná jízda celé třídy. Vyučující pro každý tým připraví místní složku `students/submissions/<tým>/`. Název souboru s koeficienty i třídy se proto u různých týmů může shodovat. Vlastní `NAME` můžete měnit při evoluci. Ve výsledcích se používá stálé označení týmu ze složky nebo ze soupisky.
 
 - **TŘÍDA** nastaví v poli **Soupiska** hodnotu `trida`. Hra očekává pro každý tým samostatnou složku v `students/submissions/`. Oba soubory patří dovnitř složky týmu. V čerstvé kopii je tam jen návod, takže první soupiska je prázdná.
 - Chcete-li porovnat oba své uložené modely, smažte obsah pole **Soupiska** a do **Ručně** vložte `AIbrain_linear:moje_vahy.npz|MujMozek:pokus_07.npz`.
